@@ -7000,6 +7000,29 @@ let nsDirty = false, nsWarn = false;
 function nsMark(){ nsDirty = true; }
 try{ window.__nsSave = nsSave; }catch(_){}
 nsLoad();
+/* === seed data Warung POS (galon + 5 nota) — SEKALI JALAN, tidak menimpa data yang sudah ada === */
+const WARUNG_POS_SEED = {"products":[{"id":"p971","name":"galon","cat":"Lainnya","price":36000,"cost":0,"stock":92,"unit":"pcs","minStock":8,"barcode":null,"active":true,"isDemo":false,"needsPricing":false,"needsCost":false}],"invoices":[{"id":"INV-2026-0001","date":"2026-11-12","custId":"c8","items":[{"pid":null,"name":"galon","qty":1,"price":36000,"cost":0,"unit":"pcs"}],"method":"Tunai","status":"lunas","due":null,"discPct":0,"tax":false,"custType":"","custPhone":"","custAddr":"","salesman":"","paid":[{"amount":36000,"date":"2026-11-12","via":"Tunai","note":"Pembayaran kasir"}]},{"id":"INV-2026-0002","date":"2026-11-12","custId":"c8","items":[{"pid":"p971","name":"galon","qty":1,"price":36000,"cost":0,"unit":"pcs"}],"method":"Tunai","status":"lunas","due":null,"discPct":0,"tax":false,"custType":"","custPhone":"","custAddr":"","salesman":"","paid":[{"amount":36000,"date":"2026-11-12","via":"Tunai","note":"Pembayaran kasir"}]},{"id":"INV-2026-0003","date":"2026-11-12","custId":"c8","items":[{"pid":"p971","name":"galon","qty":2,"price":36000,"cost":0,"unit":"pcs"}],"method":"Tunai","status":"lunas","due":null,"discPct":0,"tax":false,"custType":"","custPhone":"","custAddr":"","salesman":"","paid":[{"amount":72000,"date":"2026-11-12","via":"Tunai","note":"Pembayaran kasir"}]},{"id":"INV-2026-0004","date":"2026-11-12","custId":"c8","items":[{"pid":"p971","name":"galon","qty":1,"price":36000,"cost":0,"unit":"pcs"}],"method":"Tunai","status":"lunas","due":null,"discPct":0,"tax":false,"custType":"","custPhone":"","custAddr":"","salesman":"","paid":[{"amount":36000,"date":"2026-11-12","via":"Tunai","note":"Pembayaran kasir"}]},{"id":"INV-2026-0005","date":"2026-11-12","custId":"c8","items":[{"pid":"p971","name":"galon","qty":4,"price":36000,"cost":0,"unit":"pcs"}],"method":"Tunai","status":"lunas","due":null,"discPct":0,"tax":false,"custType":"","custPhone":"","custAddr":"","salesman":"","paid":[{"amount":144000,"date":"2026-11-12","via":"Tunai","note":"Pembayaran kasir"}]}],"customers":[{"id":"wbj-c-umum","name":"Pelanggan Umum","type":"Umum","phone":"","city":"","address":""}],"invSeq":5};
+try{
+  var SEED_FLAG = "wbj-notaku-warungpos-seed-v1";
+  if(!localStorage.getItem(SEED_FLAG)){
+    var seededItems = 0;
+    try{
+      if(products.length === 0 && Array.isArray(WARUNG_POS_SEED.products)){
+        WARUNG_POS_SEED.products.forEach(function(p){ products.push(Object.assign({}, p)); seededItems++; });
+      }
+      if(invoices.length === 0 && Array.isArray(WARUNG_POS_SEED.invoices)){
+        WARUNG_POS_SEED.invoices.forEach(function(i){ invoices.push(Object.assign({}, i)); seededItems++; });
+      }
+      if(customers.length === 0 && Array.isArray(WARUNG_POS_SEED.customers)){
+        WARUNG_POS_SEED.customers.forEach(function(c){ customers.push(Object.assign({}, c)); seededItems++; });
+      }
+      try{ invSeq = Math.max((invSeq | 0) || 0, (WARUNG_POS_SEED.invSeq | 0) || 0); }catch(_){}
+      if(seededItems > 0){ try{ nsSave(); }catch(_){} }
+    }catch(_){}
+    try{ localStorage.setItem(SEED_FLAG, String(Date.now())); }catch(_){}
+    if(seededItems > 0){ try{ setTimeout(function(){ try{ toast("Data Warung POS dimuat otomatis · 1 barang, 5 nota"); }catch(_){} }, 1600); }catch(_){} }
+  }
+}catch(_){}
 document.addEventListener("click", nsMark, true);
 document.addEventListener("input", nsMark, true);
 document.addEventListener("change", nsMark, true);
