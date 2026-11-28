@@ -1,5 +1,5 @@
 /* Warung Berkah Jaya — offline PWA shell; cache namespace is isolated. */
-const CACHE = 'wbj-pwa-shell-v2';
+const CACHE = 'wbj-pwa-shell-v3';
 const SHELL = [
   './',
   './manifest.webmanifest',
