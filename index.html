@@ -1197,6 +1197,7 @@ img[hidden]{display:none!important}
 .danger-link{display:inline-flex;align-items:center;gap:6px;color:#b91c1c;font-size:12px;font-weight:750;margin-right:auto}
 .danger-link:hover{text-decoration:underline}
 </style>
+<script src="./lz-string.min.js"></script>
 </head>
 <body>
 <div id="splashBoot" aria-hidden="true">
@@ -5563,7 +5564,7 @@ function backupState(){
   try{
     for(let i=0;i<localStorage.length;i++){
       const k = localStorage.key(i);
-      if(k && k.startsWith("wbj-notaku-")) localSettings[k] = localStorage.getItem(k);
+      if(k && k.startsWith("wbj-notaku-") && k !== NSKEY) localSettings[k] = localStorage.getItem(k);
     }
   }catch(_){}
   return {
@@ -5577,7 +5578,7 @@ function backupState(){
 }
 function downloadLocalBackup(){
   try{
-    const data = JSON.stringify(backupState(), null, 2);
+    const data = JSON.stringify(backupState());
     const blob = new Blob([data], {type:"application/json"});
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -5597,36 +5598,54 @@ function restoreLocalBackup(file){
   reader.onload = () => {
     try{
       const data = JSON.parse(String(reader.result || ""));
-      const st = data && data.appState;
-      if(!data || data.format !== "warung-berkah-jaya-notaku-backup" || data.version !== 1 || data.storeId !== "warung-berkah-jaya" ||
-         !st || typeof st.store !== "object" || !Array.isArray(st.products) || !Array.isArray(st.customers) || !Array.isArray(st.invoices) || !Array.isArray(st.accounts)){
-        throw new Error("format");
+      // Accept this package's envelope, prior package backups, raw state JSON,
+      // and simple localStorage snapshots containing an older state key.
+      let st = data && (data.appState || data.state || data.data);
+      if(typeof st === "string"){ try{ st = JSON.parse(nsDecodeState(st)); }catch(_){} }
+      if(!st && data && typeof data === "object" && data.store) st = data;
+      if(!st && data && typeof data === "object"){
+        const bag = data.localStorage || data.localSettings || data.storage || data;
+        const oldRaw = bag[NSKEY] || bag["notaku-state-v2"] || bag["notaku-state-v1"];
+        if(typeof oldRaw === "string"){ try{ st = JSON.parse(nsDecodeState(oldRaw)); }catch(_){} }
       }
+      if(!st || typeof st.store !== "object") throw new Error("format");
+      st = Object.assign({}, st, {
+        products: Array.isArray(st.products) ? st.products : [],
+        customers: Array.isArray(st.customers) ? st.customers : [],
+        invoices: Array.isArray(st.invoices) ? st.invoices : [],
+        accounts: Array.isArray(st.accounts) ? st.accounts : [],
+        salesmen: Array.isArray(st.salesmen) ? st.salesmen : [],
+        at: Date.now()
+      });
       if(!window.confirm("Pulihkan cadangan Warung Berkah Jaya? Data PWA ini pada perangkat sekarang akan diganti. Data aplikasi lain di browser tidak dihapus. Buat unduhan cadangan kondisi sekarang terlebih dahulu bila perlu.")) return;
       const prefix = "wbj-notaku-";
       const old = {};
       try{ for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k && k.startsWith(prefix)) old[k]=localStorage.getItem(k); } }catch(_){}
       try{
         Object.keys(old).forEach(k=>localStorage.removeItem(k));
-        const settings = data.localSettings && typeof data.localSettings === "object" ? data.localSettings : {};
-        Object.keys(settings).forEach(k=>{ if(k.startsWith(prefix) && typeof settings[k] === "string") localStorage.setItem(k, settings[k]); });
-        localStorage.setItem(NSKEY, JSON.stringify(st));
+        const settingsSource = data.localSettings || data.localStorage || data.storage;
+        const settings = settingsSource && typeof settingsSource === "object" ? settingsSource : {};
+        Object.keys(settings).forEach(k=>{ if(k.startsWith(prefix) && k !== NSKEY && typeof settings[k] === "string") localStorage.setItem(k, settings[k]); });
+        localStorage.setItem(NSKEY, nsEncodeState(st));
       }catch(err){
         try{ for(let i=localStorage.length-1;i>=0;i--){ const k=localStorage.key(i); if(k && k.startsWith(prefix)) localStorage.removeItem(k); } Object.keys(old).forEach(k=>localStorage.setItem(k,old[k])); }catch(_){}
         throw err;
       }
       toast("Cadangan berhasil dipulihkan. Membuka ulang aplikasi…");
       setTimeout(()=>location.reload(), 650);
-    }catch(e){ toast("Cadangan tidak valid atau penyimpanan perangkat tidak cukup."); }
+    }catch(e){
+      const quota = e && (e.name === "QuotaExceededError" || /quota|storage/i.test(String(e.message || "")));
+      toast(quota ? "Cadangan masih melebihi batas browser meski sudah dikompresi. Data lama tetap dipertahankan." : "Format cadangan tidak dikenali. Data lama tetap dipertahankan.");
+    }
   };
   reader.readAsText(file);
 }
 function renderStorage(){
-  const stateText = (()=>{ try{ return JSON.stringify(nsCollect()); }catch(_){ return "{}"; } })();
-  const bytes = new Blob([stateText]).size;
+  const stateText = (()=>{ try{ return nsEncodeState(nsCollect()); }catch(_){ return ""; } })();
+  const bytes = stateText.length * 2; // approximate UTF-16 storage size after compression
   const mb = b => b < 1024 ? b + " B" : b < 1048576 ? (b/1024).toFixed(1).replace(".",",") + " KB" : (b/1048576).toFixed(2).replace(".",",") + " MB";
   const used = $("#storageUsed"); if(used) used.textContent = mb(bytes);
-  const of = $("#storageOf"); if(of) of.textContent = "tersimpan lokal di browser/perangkat ini";
+  const of = $("#storageOf"); if(of) of.textContent = "perkiraan data terkompresi di perangkat ini";
   const bar = $("#storageBar"); if(bar) bar.innerHTML = '<i style="width:100%;background:var(--brand)"></i>';
   const legend = $("#storageLegend"); if(legend) legend.innerHTML = `<span><i style="background:var(--brand)"></i> Data lokal · ${mb(bytes)}</span><span>${invoices.length} nota · ${products.length} barang · ${customers.length} pelanggan</span>`;
   ["bkDrive","bkCloud","bkWifi","bkFreq"].forEach(id=>{ const el=$("#"+id); const row=el&&el.closest(".set-row"); if(row) row.style.display="none"; });
@@ -5664,6 +5683,24 @@ $("#reportExport").addEventListener("click", downloadCSV);
    sekali reload/hp mati = kembali ke data contoh. Blok ini menyimpan seluruh
    state ke localStorage perangkat dan memulihkannya saat aplikasi dibuka. */
 const NSKEY = "wbj-notaku-state-v1";
+function nsEncodeState(value){
+  const json = JSON.stringify(value);
+  try{
+    if(window.LZString && typeof window.LZString.compressToUTF16 === "function"){
+      const packed = window.LZString.compressToUTF16(json);
+      if(typeof packed === "string" && packed.length + 4 < json.length) return "LZ1:" + packed;
+    }
+  }catch(_){}
+  return json;
+}
+function nsDecodeState(value){
+  const stored = String(value || "");
+  if(stored.startsWith("LZ1:")){
+    try{ return window.LZString ? window.LZString.decompressFromUTF16(stored.slice(4)) : null; }catch(_){ return null; }
+  }
+  if(stored.startsWith("JSON1:")) return stored.slice(6);
+  return stored; // compatibility with existing plain JSON state
+}
 function nsSetArr(target, list){ if(Array.isArray(list)){ target.length = 0; for(let q=0;q<list.length;q++) target.push(list[q]); } }
 function nsCollect(){ const out = {}; try{ out.store = store; }catch(_){}
   try{ out.products = products; }catch(_){} try{ out.customers = customers; }catch(_){}
@@ -5671,7 +5708,8 @@ function nsCollect(){ const out = {}; try{ out.store = store; }catch(_){}
   try{ out.prefs = prefs; }catch(_){} try{ out.security = security; }catch(_){} try{ out.salesmen = salesmen; }catch(_){}
   try{ out.demoWiped = demoWiped; }catch(_){} try{ out.invSeq = invSeq; }catch(_){} return out; }
 function nsLoad(){ try{
-  const raw = localStorage.getItem(NSKEY); if(!raw) return false;
+  const stored = localStorage.getItem(NSKEY); if(!stored) return false;
+  const raw = nsDecodeState(stored); if(typeof raw !== "string" || !raw) return false;
   const o = JSON.parse(raw); if(!o || typeof o !== "object") return false;
   if(o.store && typeof o.store === "object"){ try{ Object.assign(store, o.store); }catch(_){} }
   if(Array.isArray(o.products)){ try{ nsSetArr(products, o.products); }catch(_){} }
@@ -5684,11 +5722,13 @@ function nsLoad(){ try{
   if(typeof o.demoWiped === "boolean"){ try{ demoWiped = o.demoWiped; }catch(_){} }
   try{ const s = Math.max((o.invSeq | 0) || 0, nsSeqMax());
     invSeq = (o.demoWiped === true) ? s : Math.max(s, invSeq); }catch(_){}
+  // Migrate an existing plain-JSON state in place; keep the old value if compression cannot be saved.
+  if(!stored.startsWith("LZ1:")){ try{ nsSave(); }catch(_){} }
   return true;
 }catch(_){ return false } }
 function nsStamp(txt){ try{ const el = document.getElementById("syncCardTxt"); if(el) el.textContent = txt; }catch(_){} }
 function nsSave(){ try{
-  localStorage.setItem(NSKEY, JSON.stringify(Object.assign(nsCollect(), { at: Date.now() })));
+  localStorage.setItem(NSKEY, nsEncodeState(Object.assign(nsCollect(), { at: Date.now() })));
   nsStamp("Tersimpan di perangkat ini \u00b7 " + new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }));
 }catch(_){ nsWarn = true; nsStamp("\u26a0 Penyimpanan perangkat penuh \u2014 perubahan terakhir TIDAK tersimpan. Buka Pengaturan > Ekspor sekarang."); } }
 let nsDirty = false, nsWarn = false;
