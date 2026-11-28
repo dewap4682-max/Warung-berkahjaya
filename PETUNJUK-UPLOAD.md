@@ -33,6 +33,12 @@ Upload isi ZIP ke root repo (atau ke folder `docs/` jika Pages dikonfigurasi mem
 - Satu profil toko digunakan pada setiap instalasi; tidak ada pemilih banyak toko.
 - PIN aplikasi belum disetel. Buat PIN 4–6 angka di **Pengaturan → Password** sebelum dipakai bersama kasir lain.
 
+## Pemindaian barcode di Kasir
+
+Buka menu **Kasir**. Fokus otomatis diarahkan ke kolom **Scan barcode · langsung ke keranjang**. Scanner USB/Bluetooth yang berfungsi sebagai keyboard (HID) dapat langsung dipakai: arahkan ke barcode, dan barang yang cocok otomatis masuk ke keranjang. Setelah satu scan, kolom tetap siap untuk scan berikutnya; barcode yang sama menambah qty. Scanner dengan akhiran Enter/Tab didukung, dan scanner tanpa akhiran diproses setelah jeda singkat. Kolom pencarian nama/kategori tetap terpisah.
+
+Tombol **Scan** membuka kamera dan tetap aktif untuk pemindaian berurutan. Untuk memindai barang yang sama lagi dengan kamera, jauhkan barcode dari kamera sebentar lalu arahkan kembali. Barang yang belum terdaftar, nonaktif/belum berharga, atau stoknya 0 tidak masuk keranjang.
+
 ## Penting tentang penyimpanan dan cadangan
 
 - Penyimpanan state aplikasi kini memakai **kompresi lokal**. State JSON lama yang sudah tersimpan pada kunci aplikasi yang sama akan dimuat lalu dicoba dikompresi di tempat; tidak perlu menghapus data browser.
