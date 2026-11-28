@@ -2578,6 +2578,7 @@ let sourceCSVArchives = [];
 const prod = id => products.find(p => p.id === id);
 const isSellable = p => !!p && p.active !== false && !p.isDemo && !p.needsPricing;
 const cust = id => customers.find(c => c.id === id);
+const custSafe = id => cust(id) || customers[0] || { id:"umum", name:"Pelanggan Umum", type:"Umum", phone:"", city:"", address:"" };
 const displayName = () => demoWiped ? (store.name || "Toko Saya") : store.name;
 const storeInitials = () => initials(displayName()).slice(0,2);
 const invSubtotal = inv => inv.items.reduce((s,it)=> s + it.qty*it.price, 0);
@@ -2847,7 +2848,7 @@ function renderDashboard(){
   const recent = sortedInv().slice(0,5);
   $("#recentCount").textContent = `${invoices.length} total`;
   $("#recentTable").innerHTML = recent.map(inv => {
-    const c = cust(inv.custId);
+    const c = custSafe(inv.custId);
     const ci = customers.indexOf(c);
     return `<tr data-detail="${inv.id}">
       <td><span class="mono">${inv.id}</span><div style="font-size:10.5px;color:var(--muted)">${prettyDate(inv.date)}</div></td>
@@ -2886,7 +2887,7 @@ function renderDashboard(){
   if(!top.length){
     $("#topCustList").innerHTML = `<div class="empty"><b>Belum ada data pelanggan</b>Pelanggan teratas muncul setelah ada nota.</div>`;
   } else $("#topCustList").innerHTML = top.map(([cid,val],idx) => {
-    const c = cust(cid);
+    const c = custSafe(cid);
     return `<button class="list-row" data-goto="customers">
       <div class="rank ${idx===0?"top":""}">${idx+1}</div>
       <div class="mini-ico" style="${tints(customers.indexOf(c))}">${initials(c.name)}</div>
@@ -2943,7 +2944,7 @@ function openInvoiceStatPopup(kind, scope){
   const lunasCount = l => l.filter(i=>invRemain(i)===0).length;
   const esc = t => String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;");
   const miniRow = (inv, rightHTML) => {
-    const c = cust(inv.custId);
+    const c = custSafe(inv.custId);
     const lunas = invRemain(inv)===0;
     const paidPartial = !lunas && invPaid(inv) > 0;
     const right = rightHTML || `<b>${fmt(invTotal(inv))}</b><span class="badge ${lunas?"ok":"warn"}">${lunas?"Lunas":paidPartial?"Sisa "+compact(invRemain(inv)):"Belum"}</span>`;
@@ -3064,11 +3065,11 @@ function renderInvoices(){
   if(invFilter !== "all") list = list.filter(i => i.status === invFilter);
   if(invQuery){
     const q = invQuery.toLowerCase();
-    list = list.filter(i => i.id.toLowerCase().includes(q) || cust(i.custId).name.toLowerCase().includes(q));
+    list = list.filter(i => i.id.toLowerCase().includes(q) || custSafe(i.custId).name.toLowerCase().includes(q));
   }
   $("#invCount").textContent = `${list.length} nota ditampilkan`;
   $("#invTableBody").innerHTML = list.map(inv => {
-    const c = cust(inv.custId);
+    const c = custSafe(inv.custId);
     const ci = customers.indexOf(c);
     return `<tr data-detail="${inv.id}">
       <td><span class="mono">${inv.id}</span></td>
@@ -3709,7 +3710,7 @@ function renderReports(){
   const maxP = piut.length ? piut[0][1] : 1;
   $("#piutangTotal").textContent = fmt(outstanding());
   $("#piutangList").innerHTML = piut.map(([cid,val]) => {
-    const c = cust(cid);
+    const c = custSafe(cid);
     const daysLate = invoices.filter(i=>i.custId===cid && i.status==="belum").map(i=>i.due).filter(Boolean).sort()[0];
     return `<div class="hbar">
       <div class="hb-top"><b>${c.name}</b><em>${c.type}</em><span style="color:var(--danger)">${fmt(val)}</span></div>
@@ -3813,7 +3814,7 @@ function invoiceTotals(inv){
 }
 
 function receiptHTML(inv){
-  const c = cust(inv.custId);
+  const c = custSafe(inv.custId);
   const t = invoiceTotals(inv);
   const items = inv.items.map(it => {
     return `<tr><td>${lineNameOf(it)}<small>${it.qty} ${lineUnitOf(it)} × ${fmt(it.price)}</small></td><td>${num(it.qty*it.price)}</td></tr>`;
@@ -3928,7 +3929,7 @@ function lunasStamp(inv){
 
 function receiptHTML(inv, fmtMode){
   const mode = fmtMode || receiptFmt;
-  const c = cust(inv.custId);
+  const c = custSafe(inv.custId);
   const t = invoiceTotals(inv);
   const paid = invPaid(inv), remain = invRemain(inv);
   const lunas = remain === 0;
@@ -4006,7 +4007,7 @@ function printNota(){
 function openReceipt(id){
   const inv = invoices.find(i=>i.id === id);
   if(!inv) return;
-  const c = cust(inv.custId);
+  const c = custSafe(inv.custId);
   const remain = invRemain(inv);
   $("[data-print]") && null;
   $("#modalRoot").innerHTML = `<div class="overlay">
@@ -4145,7 +4146,7 @@ function openReceipt(id){
       const a = document.createElement("a");
       a.href = url; a.download = file.name;
       document.body.appendChild(a); a.click(); a.remove();
-      const phone = (inv.custPhone || cust(inv.custId).phone || "").replace(/[^0-9]/g,"");
+      const phone = (inv.custPhone || custSafe(inv.custId).phone || "").replace(/[^0-9]/g,"");
       const norm = phone.startsWith("0") ? "62" + phone.slice(1) : phone;
       const target = (norm ? "https://wa.me/" + norm : "https://wa.me/") + "?text=" + encodeURIComponent(caption);
       try{ window.open(target, "_blank"); }catch(_){}
@@ -4259,7 +4260,7 @@ async function snapshotNota(el){
 function openDetail(id){
   const inv = invoices.find(i=>i.id === id);
   if(!inv) return;
-  const c = cust(inv.custId);
+  const c = custSafe(inv.custId);
   const t = invoiceTotals(inv);
   $("#modalRoot").innerHTML = `<div class="overlay">
     <div class="sheet">
@@ -5049,7 +5050,7 @@ function fillKasirCustomer(){
   const sel = $("#kasirCustomer");
   if(!sel) return;
   sel.innerHTML = customers.map(c => `<option value="${c.id}">${c.name}${c.type?" · "+c.type:""}</option>`).join("");
-  sel.value = "c8"; /* Pelanggan Umum */
+  sel.value = customers.some(c => c.id === "c8") ? "c8" : (customers[0] && customers[0].id) || ""; /* Pelanggan Umum */
 }
 function renderKasir(){
   renderKasirTiles();
@@ -5080,7 +5081,7 @@ function kasirProcessPayment(){
   const inv = {
     id:INV_PREFIX+String(invSeq).padStart(4,"0"),
     date:TODAY,
-    custId:$("#kasirCustomer").value || "c8",
+    custId:$("#kasirCustomer").value || (customers[0] && customers[0].id) || "wbj-c-umum",
     items,
     method:kasirMethod,
     status:isKredit ? "belum" : "lunas",
@@ -6606,7 +6607,7 @@ function showCSVImportResult(next,plan){
 function downloadCSV(){
   const rows = [["No Nota","Tanggal","Pelanggan","Tipe","Item","Qty","Total","Metode","Status"]];
   sortedInv().forEach(inv=>{
-    const c = cust(inv.custId);
+    const c = custSafe(inv.custId);
     rows.push([inv.id, inv.date, c.name, c.type, inv.items.length, invQty(inv), invTotal(inv), inv.method, inv.status]);
   });
   const csv = rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(",")).join("\n");
@@ -6869,5 +6870,5 @@ go("dashboard");
   if(/^https?:$/.test(location.protocol) && 'serviceWorker' in navigator){ navigator.serviceWorker.register('./sw.js').catch(function(){}); }
 })();</script>
 
-</body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a61be22ccf1cf87d',t:'MTc5NTg5NTIzNg=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a61be22ccf1cf87d',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
