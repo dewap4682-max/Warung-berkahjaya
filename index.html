@@ -450,6 +450,11 @@ tbody tr:hover{background:var(--surface2)}
 
 /* ============ REPORTS ============ */
 .report-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:16px}
+.report-custom{display:flex;align-items:center;gap:7px}
+.report-date{width:auto;max-width:148px;padding:7px 9px;font-size:12px;color-scheme:light}
+.report-dash{color:var(--muted);font-weight:800}
+.report-year{padding:7px 9px;font-size:12px;width:auto;max-width:120px;color-scheme:light}
+@media (max-width:640px){.report-date{max-width:118px;font-size:11px}.report-year{max-width:104px;font-size:11px}}
 .report-bars .bar{background:linear-gradient(180deg,color-mix(in srgb,var(--brand) 80%,var(--brand-2)),color-mix(in srgb,var(--brand) 40%,transparent))}
 .hbar-list{display:flex;flex-direction:column;gap:13px;padding:2px 0 4px}
 .hbar .hb-top{display:flex;align-items:baseline;gap:8px;font-size:12px;margin-bottom:5px}
@@ -1820,7 +1825,21 @@ img[hidden]{display:none!important}
             <button class="chip" data-range="14">14 hari</button>
             <button class="chip" data-range="30">30 hari</button>
           </div>
+          <div class="chip-set report-custom" role="group" aria-label="Rentang tanggal kustom">
+            <input type="date" class="input report-date" id="reportFrom" aria-label="Dari tanggal">
+            <span class="report-dash">–</span>
+            <input type="date" class="input report-date" id="reportTo" aria-label="Sampai tanggal">
+            <select class="select report-year" id="reportYear" aria-label="Pilih tahun"><option value="">Tahun…</option></select>
+          </div>
           <span class="spacer"></span>
+          <button class="btn" id="reportWa" title="Kirim ringkasan laporan ke WhatsApp">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.5 14.4c-.3-.2-1.7-.9-2-1-.3-.1-.5-.2-.7.1-.2.3-.7.9-.9 1.1-.2.2-.3.2-.6.1-.3-.2-1.2-.5-2.3-1.4-.9-.8-1.4-1.7-1.6-2-.2-.3 0-.5.1-.6l.5-.6c.2-.2.2-.3.3-.5.1-.2 0-.4 0-.5 0-.1-.7-1.6-.9-2.2-.2-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.5s1.1 2.9 1.2 3.1c.2.2 2.1 3.2 5.1 4.4.7.3 1.3.5 1.7.6.7.2 1.4.2 1.9.1.6-.1 1.7-.7 2-1.4.2-.7.2-1.2.2-1.4-.1-.1-.3-.2-.6-.4ZM12 21.5a9.4 9.4 0 0 1-4.8-1.3l-3.4.9.9-3.3A9.5 9.5 0 1 1 12 21.5Z"/></svg>
+            Laporan WA
+          </button>
+          <button class="btn" id="reportShare" title="Bagikan laporan sebagai gambar (PNG)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>
+            Bagikan gambar
+          </button>
           <button class="btn" id="reportExport">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>
             Unduh laporan
@@ -2393,15 +2412,15 @@ const fmt = n => "Rp " + Math.round(n).toLocaleString("id-ID");
 const num = n => Math.round(n).toLocaleString("id-ID");
 const compact = n => n >= 1e9 ? (n/1e9).toFixed(1).replace(".",",")+" M" : n >= 1e6 ? (n/1e6).toFixed(1).replace(".",",")+" jt" : n >= 1e3 ? Math.round(n/1e3)+" rb" : String(Math.round(n));
 const initials = s => s.split(" ").filter(w => /[A-Za-z]/.test(w[0]||"")).slice(0,2).map(w => w[0]).join("").toUpperCase();
-const iso = d => d.toISOString().slice(0,10);
+const iso = d => { const p = n => String(n).padStart(2,"0"); return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate()); };
 const dayName = d => ["Min","Sen","Sel","Rab","Kam","Jum","Sab"][d.getDay()];
 const prettyDate = s => {
   const d = new Date(s + "T00:00:00");
   return d.toLocaleDateString("id-ID",{day:"2-digit",month:"short",year:"numeric"});
 };
 const longDate = s => new Date(s + "T00:00:00").toLocaleDateString("id-ID",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
-const TODAY = "2026-11-12";
-const NOW = new Date(TODAY + "T09:24:00");
+const NOW = new Date();
+const TODAY = iso(NOW);
 const addDays = (s,n) => { const d = new Date(s+"T00:00:00"); d.setDate(d.getDate()+n); return iso(d); };
 const monthOf = s => s.slice(0,7);
 
@@ -3631,9 +3650,53 @@ function renderCustomers(){
 $("#custSearch").addEventListener("input", renderCustomers);
 
 /* ---------------- reports ---------------- */
-let reportRange = 7;
+let reportRange = 7;       /* mode chip: hari terakhir */
+let reportCustom = null;   /* {from,to} saat tanggal dipilih */
+const monthShort = ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
+const reportBounds = () => reportCustom
+  ? { start: reportCustom.from, end: reportCustom.to }
+  : { start: addDays(TODAY, -(reportRange-1)), end: TODAY };
+const reportPeriodTxt = () => {
+  if(reportCustom){
+    return reportCustom.from === reportCustom.to
+      ? prettyDate(reportCustom.from)
+      : prettyDate(reportCustom.from) + " – " + prettyDate(reportCustom.to);
+  }
+  return reportRange + " hari terakhir";
+};
+function reportSeries(){
+  const {start, end} = reportBounds();
+  const d0 = new Date(start + "T00:00:00"), d1 = new Date(end + "T00:00:00");
+  const spanDays = Math.max(1, Math.round((d1 - d0) / 86400000) + 1);
+  if(spanDays <= 92){
+    const out = [];
+    for(let d = 0; d < spanDays; d++){
+      const date = addDays(start, d);
+      const list = byDate(date);
+      const dt = new Date(date + "T00:00:00");
+      out.push({ date, label: spanDays > 14 ? String(dt.getDate()) : dayName(dt), tip: prettyDate(date),
+        omzet: sumBy(list, invTotal), laba: sumBy(list, i => invTotal(i) - invCost(i)), count: list.length });
+    }
+    return { rows: out, perDay: true };
+  }
+  const out = [];
+  const cur = new Date(d0.getFullYear(), d0.getMonth(), 1);
+  const last = new Date(d1.getFullYear(), d1.getMonth(), 1);
+  const multiYear = d0.getFullYear() !== d1.getFullYear();
+  while(cur <= last){
+    const y = cur.getFullYear(), m = cur.getMonth();
+    const mStart = y + "-" + String(m+1).padStart(2,"0") + "-01";
+    const mEnd = iso(new Date(y, m+1, 0));
+    const from = mStart < start ? start : mStart, to = mEnd > end ? end : mEnd;
+    const list = invoices.filter(i => i.date >= from && i.date <= to);
+    out.push({ label: monthShort[m] + (multiYear ? " \u2019" + String(y).slice(2) : ""), tip: monthShort[m] + " " + y,
+      omzet: sumBy(list, invTotal), laba: sumBy(list, i => invTotal(i) - invCost(i)), count: list.length });
+    cur.setMonth(cur.getMonth() + 1);
+  }
+  return { rows: out, perDay: false };
+}
 function renderReports(){
-  const days = revenueByDay(reportRange);
+  const { rows: days, perDay } = reportSeries();
   const totalOmzet = sumBy(days, d=>d.omzet);
   const totalLaba = sumBy(days, d=>d.laba);
   const totalNota = sumBy(days, d=>d.count);
@@ -3650,12 +3713,12 @@ function renderReports(){
       <div class="meta">${sub}</div>
     </div>`;
   $("#reportStats").innerHTML = [
-    card("Total Omzet", fmt(totalOmzet), `Periode ${reportRange} hari terakhir`, "background:#eef2ff;color:#4f46e5",
+    card("Total Omzet", fmt(totalOmzet), `Periode ${reportPeriodTxt()}`, "background:#eef2ff;color:#4f46e5",
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 2v20M17 6.5c0-2-2.2-3-5-3s-5 1-5 3.2c0 4.8 10 2.6 10 7.3 0 2.2-2.2 3.2-5 3.2s-5-1-5-3"/></svg>',
       `<span class="delta ${trend>=0?"up":"down"}">${trend>=0?"▲":"▼"} ${Math.abs(trend)}% paruh kedua</span>`, "omzet"),
     card("Laba Kotor", fmt(totalLaba), `Margin rata-rata ${Math.round(totalLaba/(totalOmzet||1)*100)}%`, "background:#ecfdf5;color:#059669",
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 17 6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>', "", "laba"),
-    card("Jumlah Nota", num(totalNota)+" <small>nota</small>", `${(totalNota/reportRange).toFixed(1).replace(".",",")} nota per hari`, "background:#f0f9ff;color:#0284c7",
+    card("Jumlah Nota", num(totalNota)+" <small>nota</small>", `${(totalNota/Math.max(1,days.length)).toFixed(1).replace(".",",")} nota per ${perDay ? "hari" : "bulan"}`, "background:#f0f9ff;color:#0284c7",
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h9l4 4v16H6z"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>', "", "nota"),
     card("Rata-rata / Nota", fmt(avg), "Nilai transaksi rata-rata", "background:#fffbeb;color:#d97706",
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>', "", "nota")
@@ -3663,29 +3726,28 @@ function renderReports(){
 
   const max = Math.max(...days.map(d=>d.omzet),1);
   $("#reportKpi").textContent = fmt(totalOmzet);
-  $("#reportKpiSub").textContent = `Total omzet ${reportRange} hari terakhir`;
+  $("#reportKpiSub").textContent = `Total omzet · ${reportPeriodTxt()}`;
   $("#reportBars").innerHTML = days.map(d => {
     const h = Math.max(5, d.omzet/max*100);
-    const lbl = reportRange > 14
-      ? new Date(d.date+"T00:00:00").getDate()
-      : dayName(new Date(d.date+"T00:00:00"));
-    return `<div class="bar-col ${d.date===TODAY?"today":""}">
+    const lbl = d.label;
+    const isToday = d.date && d.date === TODAY;
+    return `<div class="bar-col ${isToday?"today":""}" title="${d.tip||lbl}">
       <div style="width:100%;max-width:34px;height:100%;display:flex;align-items:flex-end">
-        <div class="bar ${d.date===TODAY?"today":""}" style="height:${h}%;width:100%">
+        <div class="bar ${isToday?"today":""}" style="height:${h}%;width:100%">
           <span class="bar-val">${fmt(d.omzet)}</span>
         </div>
       </div>
       <span class="bar-lbl">${lbl}</span>
     </div>`;
   }).join("");
-  $("#reportRangeLabel").textContent = reportRange + " hari";
+  $("#reportRangeLabel").textContent = reportPeriodTxt();
 
   /* top products */
   const qtyMap = new Map();
   const revMap = new Map();
   const metaMap = new Map();
-  const rangeStart = addDays(TODAY, -(reportRange-1));
-  invoices.filter(i => i.date >= rangeStart).forEach(inv => {
+  const { start: rangeStart, end: rangeEnd } = reportBounds();
+  invoices.filter(i => i.date >= rangeStart && i.date <= rangeEnd).forEach(inv => {
     inv.items.forEach(it => {
       const key = it.pid || ("free:" + lineNameOf(it).toLowerCase());
       qtyMap.set(key, (qtyMap.get(key)||0) + it.qty);
@@ -3723,8 +3785,159 @@ $$("#reportRange .chip").forEach(b => b.addEventListener("click", ()=>{
   $$("#reportRange .chip").forEach(x=>x.classList.remove("active"));
   b.classList.add("active");
   reportRange = parseInt(b.dataset.range,10);
+  reportCustom = null;
+  const f = $("#reportFrom"), t = $("#reportTo"), y = $("#reportYear");
+  if(f) f.value = ""; if(t) t.value = ""; if(y) y.value = "";
   renderReports();
 }));
+
+/* rentang kustom: tanggal & tahun */
+function applyCustomRange(){
+  const f = $("#reportFrom"), t = $("#reportTo");
+  if(!f || !t){ renderReports(); return; }
+  let from = f.value, to = t.value;
+  if(!from && !to){ reportCustom = null; renderReports(); return; }
+  if(from && !to) to = TODAY;
+  if(to && !from) from = to.slice(0,4) + "-01-01";
+  if(from > to){ const tmp = from; from = to; to = tmp; f.value = from; t.value = to; }
+  if(to > TODAY){ to = TODAY; t.value = TODAY; }
+  reportCustom = { from, to };
+  $$("#reportRange .chip").forEach(x=>x.classList.remove("active"));
+  const y = $("#reportYear"); if(y) y.value = "";
+  renderReports();
+}
+(function initReportDateControls(){
+  const f = $("#reportFrom"), t = $("#reportTo"), y = $("#reportYear");
+  if(f){ f.max = TODAY; f.addEventListener("change", applyCustomRange); }
+  if(t){ t.max = TODAY; t.addEventListener("change", applyCustomRange); }
+  if(y){
+    const years = new Set(invoices.map(i => (i.date||"").slice(0,4)).filter(Boolean));
+    const cy = +TODAY.slice(0,4);
+    years.add(String(cy)); years.add(String(cy-1)); years.add(String(cy-2));
+    [...years].map(Number).filter(n=>n>1999).sort((a,b)=>b-a).forEach(yy => {
+      const o = document.createElement("option");
+      o.value = String(yy);
+      o.textContent = "Tahun " + yy;
+      y.appendChild(o);
+    });
+    y.addEventListener("change", () => {
+      const yy = parseInt(y.value, 10);
+      if(!yy) return;
+      const from = yy + "-01-01";
+      const to = yy === Math.floor(+TODAY.slice(0,4)) ? TODAY : yy + "-12-31";
+      if(f) f.value = from;
+      if(t) t.value = to;
+      reportCustom = { from, to };
+      $$("#reportRange .chip").forEach(x=>x.classList.remove("active"));
+      renderReports();
+    });
+  }
+})();
+
+/* ringkasan laporan (dipakai WA & gambar) */
+function reportSummaryData(){
+  const { start, end } = reportBounds();
+  const { rows } = reportSeries();
+  const omzet = sumBy(rows, d=>d.omzet), laba = sumBy(rows, d=>d.laba), nota = sumBy(rows, d=>d.count);
+  const avg = nota ? omzet / nota : 0;
+  const period = start === end
+    ? longDate(start)
+    : prettyDate(start) + " – " + prettyDate(end);
+  const qtyMap = new Map(), metaMap = new Map();
+  invoices.filter(i => i.date >= start && i.date <= end).forEach(inv => inv.items.forEach(it => {
+    const key = it.pid || ("free:" + lineNameOf(it).toLowerCase());
+    qtyMap.set(key, (qtyMap.get(key)||0) + it.qty);
+    metaMap.set(key, { name: lineNameOf(it), unit: lineUnitOf(it) });
+  }));
+  const top = [...qtyMap.entries()].sort((a,b)=>b[1]-a[1]).slice(0,3)
+    .map(([k,q]) => ({ name: (metaMap.get(k)||{}).name || "Barang", unit: (metaMap.get(k)||{}).unit || "pcs", qty: q }));
+  const piutang = sumBy(invoices.filter(i => i.status === "belum"), invTotal);
+  return { omzet, laba, nota, avg, period, top, piutang, start, end };
+}
+function reportSummaryText(){
+  const d = reportSummaryData();
+  const lines = [
+    "*Laporan " + displayName() + "*",
+    "Periode: " + d.period,
+    "• Omzet: " + fmt(d.omzet),
+    "• Laba kotor: " + fmt(d.laba),
+    "• Nota: " + num(d.nota),
+    "• Rata-rata/nota: " + fmt(d.avg)
+  ];
+  if(d.top.length){
+    lines.push("Produk terlaris:");
+    d.top.forEach((t, i) => lines.push((i+1) + ". " + t.name + " — " + num(t.qty) + " " + t.unit));
+  }
+  if(d.piutang > 0) lines.push("Piutang belum lunas: " + fmt(d.piutang));
+  return lines.join("\n");
+}
+const reportWaBtn = $("#reportWa");
+if(reportWaBtn) reportWaBtn.addEventListener("click", () => {
+  window.open("https://wa.me/?text=" + encodeURIComponent(reportSummaryText()), "_blank", "noopener");
+});
+
+/* laporan sebagai PNG */
+function buildReportCard(){
+  const d = reportSummaryData();
+  const escH = t => String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  const tile = (label, value) =>
+    '<div style="background:#f8fafc;border:1px solid #e5e7eb;border-radius:12px;padding:12px 14px">' +
+      '<div style="font-size:10px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;color:#6b7280">' + label + '</div>' +
+      '<div style="font-size:19px;font-weight:800;margin-top:5px;letter-spacing:-.2px;color:#111827">' + value + '</div>' +
+    '</div>';
+  const host = document.createElement("div");
+  host.style.cssText = "display:block;width:600px;max-width:100vw;background:#ffffff;padding:24px 26px;margin:16px auto;border:1px solid #e5e7eb;border-radius:14px;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:#111827";
+  host.innerHTML =
+    '<div style="display:flex;align-items:center;gap:14px;border-bottom:2px solid #e5e7eb;padding-bottom:14px;margin-bottom:16px">' +
+      '<div style="width:46px;height:46px;border-radius:13px;background:linear-gradient(140deg,#4f46e5,#7c3aed);display:flex;align-items:center;justify-content:center;color:#ffffff;font-weight:800;font-size:16px">' + escH((displayName()||"W").trim().slice(0,2).toUpperCase()) + '</div>' +
+      '<div style="min-width:0">' +
+        '<div style="font-size:19px;font-weight:800;letter-spacing:-.2px">' + escH(displayName()) + '</div>' +
+        '<div style="font-size:12px;color:#6b7280;margin-top:2px">Laporan penjualan · ' + escH(d.period) + '</div>' +
+      '</div>' +
+    '</div>' +
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px">' +
+      tile("Total Omzet", fmt(d.omzet)) + tile("Laba Kotor", fmt(d.laba)) +
+      tile("Jumlah Nota", num(d.nota) + " nota") + tile("Rata-rata / Nota", fmt(d.avg)) +
+    '</div>' +
+    (d.top.length ?
+      '<div style="background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;padding:12px 16px">' +
+        '<div style="font-size:10px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;color:#6b7280;margin-bottom:8px">Produk Terlaris</div>' +
+        d.top.map((t, i) =>
+          '<div style="display:flex;align-items:baseline;gap:10px;padding:5px 0;' + (i < d.top.length-1 ? 'border-bottom:1px dashed #e5e7eb;' : '') + '">' +
+            '<span style="font-size:11px;font-weight:800;color:#4f46e5;width:16px">' + (i+1) + '.</span>' +
+            '<span style="font-size:13px;font-weight:700;flex:1">' + escH(t.name) + '</span>' +
+            '<span style="font-size:12px;color:#374151">' + num(t.qty) + ' ' + escH(t.unit) + '</span>' +
+          '</div>').join("") +
+      '</div>'
+    : "") +
+    (d.piutang > 0 ? '<div style="margin-top:12px;font-size:12px;color:#b91c1c">Piutang belum lunas: <b>' + fmt(d.piutang) + '</b></div>' : "") +
+    '<div style="font-size:10px;color:#9ca3af;margin-top:14px;border-top:1px dashed #e5e7eb;padding-top:10px">Dibuat ' + longDate(TODAY) + ' · ' + escH(displayName()) + '</div>';
+  return host;
+}
+const reportShareBtn = $("#reportShare");
+if(reportShareBtn) reportShareBtn.addEventListener("click", async () => {
+  toast("Menyiapkan gambar laporan…");
+  const host = buildReportCard();
+  document.body.appendChild(host);
+  try{
+    const url = await snapshotNota(host);
+    if(!url) throw new Error("renderer gambar tidak tersedia");
+    const fname = "laporan-" + (reportCustom ? reportCustom.from + "-sd-" + reportCustom.to : "terakhir-" + reportRange + "-hari") + ".png";
+    let file = null;
+    try{ const res = await fetch(url); const blob = await res.blob(); file = new File([blob], fname, { type: "image/png" }); }catch(_){}
+    if(file && navigator.canShare && navigator.canShare({ files: [file] })){
+      try{ await navigator.share({ files: [file], title: "Laporan " + displayName(), text: reportSummaryText().split("\n")[0] }); toast("Membagikan gambar laporan…"); return; }catch(_){ /* dibatalkan -> unduh */ }
+    }
+    const a = document.createElement("a");
+    a.href = url; a.download = fname;
+    document.body.appendChild(a); a.click(); a.remove();
+    toast("Gambar laporan tersimpan (PNG)");
+  }catch(err){
+    toast("Gagal membuat gambar — pakai Unduh laporan (CSV)");
+  }finally{
+    host.remove();
+  }
+});
 
 /* ---------------- PIN gate ---------------- */
 function requirePin(opts, onOk){
@@ -6870,5 +7083,5 @@ go("dashboard");
   if(/^https?:$/.test(location.protocol) && 'serviceWorker' in navigator){ navigator.serviceWorker.register('./sw.js').catch(function(){}); }
 })();</script>
 
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a61be22ccf1cf87d',t:'MTc5NTg5NTIzNg=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a61be22ccf1cf87d',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a61c1d2c9e6c3e2c',t:'MTc5NTg5NzY1Mw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a61c1d2c9e6c3e2c',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
