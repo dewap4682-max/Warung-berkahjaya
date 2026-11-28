@@ -1223,6 +1223,18 @@ img[hidden]{display:none!important}
   body:has(.receipt-paper) .r-foot{font-size:7.5px!important;line-height:1.25!important}
   body:has(.receipt-paper) .r-qr{width:42px!important;height:42px!important}
 }
+/* ===== Window Controls Overlay (PWA terpasang di Windows): title bar = topbar aplikasi ===== */
+@media (display-mode: window-controls-overlay){
+  .topbar{
+    padding-left: calc(env(titlebar-area-x, 0px) + 14px);
+    width: env(titlebar-area-width, 100%);
+    -webkit-app-region: drag; app-region: drag;
+  }
+  .topbar button, .topbar a, .topbar input, .topbar select, .topbar label, .topbar [role="button"], .topbar .searchbox{
+    -webkit-app-region: no-drag; app-region: no-drag;
+  }
+  .sidebar{-webkit-app-region: no-drag; app-region: no-drag}
+}
 </style>
 <script src="./lz-string.min.js"></script>
 </head>
@@ -6995,6 +7007,13 @@ renderProducts();
 renderCustomers();
 renderReports();
 go("dashboard");
+/* deep-link dari shortcut/jump-list Windows & PWA (mis. ?view=kasir) */
+try{
+  const _q = new URLSearchParams(window.location.search);
+  const _v = (_q.get("view") || "").toLowerCase();
+  const _OK = {dashboard:1,kasir:1,invoices:1,new:1,products:1,customers:1,reports:1,settings:1};
+  if(_OK[_v] && _v !== "dashboard") go(_v);
+}catch(_){}
 })();
 </script>
 
@@ -7163,5 +7182,5 @@ go("dashboard");
   if(/^https?:$/.test(location.protocol) && 'serviceWorker' in navigator){ navigator.serviceWorker.register('./sw.js').catch(function(){}); }
 })();</script>
 
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a61c2f050e49fd28',t:'MTc5NTg5ODM4NA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a61c2f050e49fd28',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</body>
 </html>

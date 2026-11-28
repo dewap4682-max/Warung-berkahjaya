@@ -1,15 +1,18 @@
 {
   "id": "./",
-  "name": "Warung Berkah Jaya",
+  "name": "Warung Berkah Jaya — Kasir & Stok",
   "short_name": "Berkah Jaya",
   "description": "Kasir dan pencatatan stok untuk Warung Berkah Jaya.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
   "orientation": "any",
   "background_color": "#17102a",
   "theme_color": "#7c3aed",
   "lang": "id",
+  "dir": "ltr",
+  "categories": ["business", "finance", "productivity"],
   "icons": [
     {
       "src": "./icons/icon-192.png",
@@ -33,6 +36,29 @@
       "src": "./icons/apple-touch-icon.png",
       "sizes": "180x180",
       "type": "image/png"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Kasir",
+      "short_name": "Kasir",
+      "description": "Buka layar kasir langsung",
+      "url": "./?view=kasir",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Buat Nota Baru",
+      "short_name": "Nota Baru",
+      "description": "Catat transaksi baru",
+      "url": "./?view=new",
+      "icons": [{ "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png" }]
+    },
+    {
+      "name": "Laporan Penjualan",
+      "short_name": "Laporan",
+      "description": "Omzet, laba, produk terlaris",
+      "url": "./?view=reports",
+      "icons": [{ "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png" }]
     }
   ]
 }

@@ -1,5 +1,11 @@
-/* Warung Berkah Jaya — offline PWA shell; cache namespace is isolated. */
-const CACHE = 'wbj-pwa-shell-v3';
+/* Warung Berkah Jaya — offline PWA shell v4.
+   Dioptimalkan untuk internet lelet:
+   - Install tidak pernah gagal total: tiap aset dicoba satu per satu (sebelumnya addAll = semua-atau-tidak).
+   - Navigasi (buka aplikasi) memakai stale-while-revalidate: aplikasi terbuka LANGSUNG dari cache meski internet lelet,
+     lalu cache diperbarui di latar belakang. Sebelumnya network-first = pengguna menunggu jaringan lambat.
+   - Aset statis (ikon, lz-string, manifest) cache-first.
+   - Hanya GET http(s) satu origin yang ditangani; request eksternal (WA, API pihak ketiga) tidak disentuh. */
+const CACHE = 'wbj-pwa-shell-v5';
 const SHELL = [
   './',
   './manifest.webmanifest',
@@ -13,14 +19,22 @@ const SHELL = [
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    await cache.addAll(SHELL);
+    /* per aset dengan toleransi gagal — satu aset rusak/404 tidak membatalkan seluruh instalasi */
+    await Promise.all(SHELL.map(async (asset) => {
+      try{
+        const res = await fetch(asset, { cache: 'no-cache' });
+        if(res && res.ok) await cache.put(asset, res);
+      }catch(_){ /* lewati aset yang gagal; bisa terisi nanti saat pertama dibuka */ }
+    }));
     await self.skipWaiting();
   })());
 });
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
-    const keys = await caches.keys();
-    await Promise.all(keys.filter(key => key.startsWith('wbj-pwa-') && key !== CACHE).map(key => caches.delete(key)));
+    try{
+      const keys = await caches.keys();
+      await Promise.all(keys.filter(key => key.startsWith('wbj-pwa-') && key !== CACHE).map(key => caches.delete(key)));
+    }catch(_){}
     await self.clients.claim();
   })());
 });
@@ -30,33 +44,39 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url);
   const base = new URL(self.registration.scope);
   if (url.origin !== base.origin || !url.pathname.startsWith(base.pathname)) return;
-  if (request.mode === 'navigate') {
-    event.respondWith((async () => {
-      try {
-        const response = await fetch(request);
-        if (response.ok) {
-          const cache = await caches.open(CACHE);
-          await cache.put(request, response.clone());
-        }
-        return response;
-      } catch (_) {
-        return (await caches.match(request)) || (await caches.match('./')) || new Response('Aplikasi belum pernah dibuka online pada perangkat ini.', {status: 503, headers: {'Content-Type':'text/plain; charset=utf-8'}});
-      }
-    })());
-    return;
-  }
+
+  const isNavigation = request.mode === 'navigate';
+  const cacheKey = isNavigation ? './' : request;
+
   event.respondWith((async () => {
-    const hit = await caches.match(request);
-    if (hit) return hit;
-    try {
-      const response = await fetch(request);
-      if (response.ok) {
-        const cache = await caches.open(CACHE);
-        await cache.put(request, response.clone());
+    const cached = await caches.match(cacheKey, isNavigation ? { ignoreSearch: true } : undefined);
+
+    /* ambil dari jaringan di latar belakang & perbarui cache (stale-while-revalidate) */
+    const networkPromise = fetch(request).then(async (response) => {
+      if (response && response.ok) {
+        try{
+          const cache = await caches.open(CACHE);
+          await cache.put(cacheKey, response.clone());
+        }catch(_){}
       }
       return response;
-    } catch (_) {
-      return (await caches.match('./')) || Response.error();
+    }).catch(() => null);
+
+    if (cached) {
+      /* jawab langsung dari cache; jaringan mengejar di latar belakang */
+      event.waitUntil(networkPromise.then(() => undefined));
+      return cached;
     }
+
+    const response = await networkPromise;
+    if (response) return response;
+    if (isNavigation) {
+      const fallback = await caches.match('./');
+      if (fallback) return fallback;
+    }
+    return new Response(
+      'Aplikasi belum pernah dibuka secara online pada perangkat ini. Buka sekali saat ada internet, lalu bisa dipakai offline.',
+      { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } }
+    );
   })());
 });
