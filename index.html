@@ -2170,7 +2170,11 @@ img[hidden]{display:none!important}
                   </button>
                   <button class="btn" id="bkImport">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V9M7 14l5-5 5 5"/><path d="M4 4h16"/></svg>
-                    Impor data
+                    Impor backup POS UMKM
+                  </button>
+                  <button class="btn" id="bkImportCSV" type="button">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V9M7 14l5-5 5 5"/><path d="M4 4h16"/></svg>
+                    Impor CSV katalog
                   </button>
                 </div>
                 <div class="info-note" style="margin-top:12px">
@@ -2246,7 +2250,7 @@ img[hidden]{display:none!important}
                   <details class="faq"><summary>Kenapa stok barang tidak berkurang?</summary><p>Pastikan opsi <b>Kurangi stok otomatis</b> di menu Preferensi dalam keadaan aktif. Stok hanya dipotong saat nota disimpan, bukan saat barang dimasukkan ke keranjang.</p></details>
                   <details class="faq"><summary>Bagaimana mengubah atau menghapus nota?</summary><p>Aktifkan PIN lebih dulu di menu Password. Setelah itu, setiap perubahan dan penghapusan nota akan meminta PIN agar data tidak berubah tanpa izin.</p></details>
                   <details class="faq"><summary>Apakah data saya aman jika ganti HP?</summary><p>Data tersimpan di browser pada perangkat ini dan tidak tersinkron otomatis. Untuk pindah perangkat, unduh cadangan JSON melalui Pengaturan > Penyimpanan Data, lalu pulihkan file tersebut pada perangkat tujuan. Jangan hapus data browser sebelum membuat cadangan.</p></details>
-                  <details class="faq"><summary>Bisakah mengimpor data dari TokoPro?</summary><p>Bisa. Gunakan tombol Impor data dan pilih berkas hasil ekspor dari TokoPro (pesanan atau faktur penjualan). Sebaiknya buat cadangan terlebih dahulu.</p></details>
+                  <details class="faq"><summary>Bisakah mengimpor backup POS atau CSV katalog?</summary><p>Bisa. Buka Pengaturan → Penyimpanan Data, lalu pilih Impor backup POS UMKM atau Impor CSV katalog. CSV hanya menambahkan produk tanpa menimpa barang lama; harga yang kosong akan membuat produk nonaktif sampai dilengkapi.</p></details>
                 </div>
               </div>
             </div>
@@ -2535,13 +2539,21 @@ const prefs = {
 };
 let demoWiped = false;
 let salesmen = [];
+let sourcePOSArchives = [];
+let sourceCSVArchives = [];
 
 /* ---------------- derived helpers ---------------- */
 const prod = id => products.find(p => p.id === id);
+const isSellable = p => !!p && p.active !== false && !p.isDemo && !p.needsPricing;
 const cust = id => customers.find(c => c.id === id);
 const displayName = () => demoWiped ? (store.name || "Toko Saya") : store.name;
 const storeInitials = () => initials(displayName()).slice(0,2);
-const invTotal = inv => inv.items.reduce((s,it)=> s + it.qty*it.price, 0);
+const invSubtotal = inv => inv.items.reduce((s,it)=> s + it.qty*it.price, 0);
+const invTotal = inv => {
+  if(inv && inv.sourcePOS && inv.sourcePOSEdited) return invoiceTotals(inv).total;
+  const sourceTotal = inv && inv.sourcePOS ? Number(inv.sourcePOS.total) : NaN;
+  return Number.isFinite(sourceTotal) ? sourceTotal : invSubtotal(inv);
+};
 const lineNameOf = it => it.name || (it.pid ? (prod(it.pid)?.name || "Barang") : "Barang");
 const lineUnitOf = it => it.unit || (it.pid ? (prod(it.pid)?.unit || "pcs") : "pcs");
 const invCost  = inv => inv.items.reduce((s,it)=> s + it.qty*(((it.cost ?? (it.pid ? prod(it.pid)?.cost : 0)) || 0)), 0);
@@ -2816,7 +2828,7 @@ function renderDashboard(){
 
   if(!recent.length) $("#recentTable").innerHTML = `<tr><td colspan="5"><div class="empty"><b>Belum ada nota</b>Mulai dengan menekan “Buat Nota”.</div></td></tr>`;
   /* low stock */
-  const low = products.filter(p=>p.stock <= lowAt(p)).sort((a,b)=>a.stock-b.stock).slice(0,4);
+  const low = products.filter(p=>isSellable(p) && p.stock <= lowAt(p)).sort((a,b)=>a.stock-b.stock).slice(0,4);
   if(!low.length){
     $("#lowStockList").innerHTML = `<div class="empty"><b>Tidak ada barang menipis</b>Stok semua barang aman.</div>`;
   } else $("#lowStockList").innerHTML = low.map(p => {
@@ -2854,7 +2866,7 @@ function renderDashboard(){
   const syncCard = $("#syncCardTxt");
   if(syncCard) syncCard.textContent = invoices.length ? `${invoices.length} nota tersimpan lokal di perangkat ini · unduh cadangan JSON secara berkala.` : "Belum ada transaksi. Data yang Anda buat tersimpan di perangkat ini.";
   $("#navUnpaidPill").textContent = invoices.filter(i=>i.status==="belum").length;
-  $("#navLowPill").textContent = products.filter(p=>p.stock<=lowAt(p)).length;
+  $("#navLowPill").textContent = products.filter(p=>isSellable(p) && p.stock<=lowAt(p)).length;
 }
 
 /* tipe pelanggan: bawaan + buatan sendiri (tersimpan di browser) */
@@ -3080,7 +3092,7 @@ function renderNewInvoice(){
   renderStockPick();
   renderCart();
   syncKepada();
-  if($("#lineSuggest")) $("#lineSuggest").innerHTML = products.map(p=>`<option value="${p.name.replace(/"/g,"&quot;")}">${fmt(p.price)} / ${p.unit}</option>`).join("");
+  if($("#lineSuggest")) $("#lineSuggest").innerHTML = products.filter(isSellable).map(p=>`<option value="${p.name.replace(/"/g,"&quot;")}">${fmt(p.price)} / ${p.unit}</option>`).join("");
 }
 
 /* sinkronkan kartu "Kepada Yth" dari pilihan pelanggan + field detail */
@@ -3138,7 +3150,7 @@ function renderQuickChips(){
   if(!wrap) return;
   const usage = new Map();
   invoices.forEach(inv => inv.items.forEach(it => usage.set(it.pid, (usage.get(it.pid)||0)+1)));
-  const top = products.slice().sort((a,b)=> (usage.get(b.id)||0)-(usage.get(a.id)||0)).slice(0,6);
+  const top = products.filter(isSellable).slice().sort((a,b)=> (usage.get(b.id)||0)-(usage.get(a.id)||0)).slice(0,6);
   wrap.innerHTML = `<span class="qc-lbl">Cepat</span>` + top.map(p => `
     <button type="button" data-chip="${p.id}" title="${p.name} · ${fmt(p.price)}">
       <span>${p.name}</span><b>${compact(p.price)}</b>
@@ -3153,7 +3165,7 @@ function renderStockPick(){
   const q = pickQuery.trim().toLowerCase();
   const usage = new Map();
   invoices.forEach(inv => inv.items.forEach(it => { if(it.pid) usage.set(it.pid, (usage.get(it.pid)||0)+1); }));
-  let list = products.slice();
+  let list = products.filter(isSellable);
   if(q) list = list.filter(p => p.name.toLowerCase().includes(q) || (p.barcode||"").includes(q) || (p.cat||"").toLowerCase().includes(q));
   list.sort((a,b) => ((usage.get(b.id)||0)-(usage.get(a.id)||0)) || a.name.localeCompare(b.name));
   list = list.slice(0, 80);
@@ -3182,13 +3194,19 @@ $("#pickGrid").addEventListener("click", e => {
 function findProductByName(name){
   const n = name.trim().toLowerCase().replace(/\s+/g," ");
   if(!n) return null;
-  return products.find(p => p.name.trim().toLowerCase().replace(/\s+/g," ") === n) ||
-         products.find(p => p.name.toLowerCase().includes(n) && n.length >= 4) || null;
+  const available = products.filter(isSellable);
+  return available.find(p => p.name.trim().toLowerCase().replace(/\s+/g," ") === n) ||
+         available.find(p => p.name.toLowerCase().includes(n) && n.length >= 4) || null;
 }
 
 /* Tambah barang langsung ke nota (dipakai hasil scan barcode & chip) */
+function findUnavailableProductByName(name){
+  const n=String(name||"").trim().toLowerCase().replace(/\s+/g," ");
+  if(!n) return null;
+  return products.find(p=>!isSellable(p) && String(p.name||"").trim().toLowerCase().replace(/\s+/g," ")===n) || null;
+}
 function addProductToCart(p, qty = 1){
-  if(!p) return;
+  if(!p || !isSellable(p)){ toast("Barang nonaktif atau demo tidak dapat dijual"); return; }
   const row = cart.find(r => r.pid === p.id);
   if(row) row.qty = +(row.qty + qty).toFixed(2);
   else cart.push({ pid:p.id, name:p.name, qty, price:p.price, cost:p.cost, unit:p.unit });
@@ -3202,6 +3220,7 @@ function addLineFromForm(){
   const qty = Math.max(0, parseFloat(qtyEl.value) || 0);
   if(!name){ toast("Tulis nama barangnya dulu"); nameEl.focus(); return; }
   if(qty <= 0){ toast("Qty harus lebih dari 0"); qtyEl.focus(); return; }
+  if(findUnavailableProductByName(name)){ toast("Barang nonaktif/demo tidak dapat dijual. Aktifkan di Barang & Stok terlebih dahulu."); return; }
   const match = findProductByName(name);
   let price = Math.max(0, parseFloat(priceEl.value) || 0);
   if(!price){ price = match ? match.price : 0; }
@@ -3451,16 +3470,16 @@ function renderStockTable(){
   if(stockQuery) list = list.filter(p=>p.name.toLowerCase().includes(stockQuery.toLowerCase()) || p.cat.toLowerCase().includes(stockQuery.toLowerCase()) || (p.barcode||"").includes(stockQuery));
   $("#stockTableBody").innerHTML = list.map(p => {
     const pi = products.indexOf(p);
-    const margin = Math.round((p.price-p.cost)/p.price*100);
+    const margin = p.price>0 && !p.needsCost ? Math.round((p.price-p.cost)/p.price*100) : 0;
     return `<tr>
-      <td><div class="cust-cell">${prodAvatar(p, pi, "mini-ico")}<div><b>${p.name}</b><span>${p.id.toUpperCase()} · per ${p.unit}</span></div></div></td>
+      <td><div class="cust-cell">${prodAvatar(p, pi, "mini-ico")}<div><b>${p.name}</b><span>${p.sku || p.id.toUpperCase()} · per ${p.unit}${p.needsPricing?" · harga belum diisi":p.needsCost?" · modal belum diisi":p.isDemo?" · demo":p.active===false?" · nonaktif":""}</span></div></div></td>
       <td><span class="cat-tag">${p.cat}</span></td>
       <td>${p.barcode
         ? `<div class="barcode-cell"><code>${p.barcode}</code><span class="bc-thumb">${barcodeSVG(p.barcode)}</span></div>`
         : `<span class="bc-none">Belum ada</span>`}</td>
       <td><b class="num">${fmt(p.price)}</b></td>
       <td class="num" style="color:var(--muted)">${fmt(p.cost)}</td>
-      <td><span class="badge ${margin>=20?"ok":margin>=12?"warn":"danger"} no-dot">${margin}%</span></td>
+      <td>${p.needsPricing?'<span class="badge warn no-dot">Harga belum diisi</span>':p.needsCost?'<span class="badge mute no-dot">Modal belum diisi</span>':`<span class="badge ${margin>=20?"ok":margin>=12?"warn":"danger"} no-dot">${margin}%</span>`}</td>
       <td><b class="num">${p.stock}</b> <span style="color:var(--muted);font-size:10.5px">${p.unit}</span></td>
       <td>${p.stock<=Math.floor(lowAt(p)/2)?'<span class="badge danger">Kritis</span>':p.stock<=lowAt(p)?'<span class="badge warn">Menipis</span>':'<span class="badge ok">Aman</span>'}</td>
       <td>
@@ -3727,11 +3746,14 @@ document.addEventListener("click", e => {
 });
 
 function invoiceTotals(inv){
-  const sub = invTotal(inv);
+  const source = inv && inv.sourcePOS && !inv.sourcePOSEdited ? inv.sourcePOS : null;
+  const sub = source && Number.isFinite(Number(source.subtotal)) ? Number(source.subtotal) : invSubtotal(inv);
   const discPct = inv.discPct || 0;
-  const disc = sub*discPct/100;
-  const tax = inv.tax ? (sub-disc)*0.11 : 0;
-  return {sub, disc, tax, total: sub-disc+tax};
+  const disc = source && Number.isFinite(Number(source.discount)) ? Number(source.discount) : sub*discPct/100;
+  const taxRate = source && Number.isFinite(Number(source.taxRate)) ? Number(source.taxRate) : (Number.isFinite(Number(inv.taxRate)) ? Number(inv.taxRate) : 11);
+  const tax = inv.tax ? (source && Number.isFinite(Number(source.tax)) ? Number(source.tax) : (sub-disc)*taxRate/100) : 0;
+  const total = source && Number.isFinite(Number(source.total)) ? Number(source.total) : sub-disc+tax;
+  return {sub, disc, tax, taxRate, total};
 }
 
 function receiptHTML(inv){
@@ -3762,7 +3784,7 @@ function receiptHTML(inv){
     <table class="r-items"><thead><tr><th>Barang</th><th>Jumlah</th></tr></thead><tbody>${items}</tbody></table>
     <div class="r-tot"><span>Subtotal</span><span>${fmt(t.sub)}</span></div>
     ${t.disc?`<div class="r-tot"><span>Diskon ${inv.discPct}%</span><span>−${fmt(t.disc)}</span></div>`:""}
-    ${t.tax?`<div class="r-tot"><span>PPN 11%</span><span>${fmt(t.tax)}</span></div>`:""}
+    ${t.tax?`<div class="r-tot"><span>PPN ${num(t.taxRate)}%</span><span>${fmt(t.tax)}</span></div>`:""}
     <div class="r-tot grand"><span>TOTAL</span><span>${fmt(t.total)}</span></div>
     <div class="r-tot" style="padding-top:8px"><span>Metode</span><span class="method-tag">${inv.method}</span></div>
     ${inv.status==="belum" ? `<div class="r-tot"><span>Status</span><span style="color:#b45309;font-weight:700">BELUM LUNAS</span></div>
@@ -3880,7 +3902,7 @@ function receiptHTML(inv, fmtMode){
     <table class="r-items"><thead><tr><th>Barang</th><th>Jumlah</th></tr></thead><tbody>${items}</tbody></table>
     <div class="r-tot"><span>Subtotal</span><span>${fmt(t.sub)}</span></div>
     ${t.disc?`<div class="r-tot"><span>Diskon ${inv.discPct}%</span><span>−${fmt(t.disc)}</span></div>`:""}
-    ${t.tax?`<div class="r-tot"><span>PPN 11%</span><span>${fmt(t.tax)}</span></div>`:""}
+    ${t.tax?`<div class="r-tot"><span>PPN ${num(t.taxRate)}%</span><span>${fmt(t.tax)}</span></div>`:""}
     <div class="r-tot grand"><span>TOTAL</span><span>${fmt(t.total)}</span></div>
     <div class="r-tot" style="padding-top:8px"><span>Metode</span><span class="method-tag">${inv.method}</span></div>
     ${lunas
@@ -4203,7 +4225,7 @@ function openDetail(id){
         <div style="margin-top:12px;background:var(--surface2);border-radius:12px;padding:12px 14px">
           <div class="sumline"><span>Subtotal</span><b>${fmt(t.sub)}</b></div>
           ${t.disc?`<div class="sumline"><span>Diskon</span><b>− ${fmt(t.disc)}</b></div>`:""}
-          ${t.tax?`<div class="sumline"><span>PPN 11%</span><b>${fmt(t.tax)}</b></div>`:""}
+          ${t.tax?`<div class="sumline"><span>PPN ${num(t.taxRate)}%</span><b>${fmt(t.tax)}</b></div>`:""}
           <div class="total-line"><span>Total</span><b style="font-size:19px">${fmt(t.total)}</b></div>
         </div>
       </div>
@@ -4274,7 +4296,7 @@ function openEditInvoice(inv){
           </div>
           <div class="field"><label>Diskon (%)</label><input class="input" id="edDisc" type="number" min="0" max="100" step="0.5" value="${inv.discPct||0}"></div>
           <div class="field full"><label>Jatuh tempo (bila kredit)</label><input class="input" type="date" id="edDue" value="${inv.due||addDays(TODAY,prefs.due)}"></div>
-          <div class="field full"><label class="switch"><input type="checkbox" id="edTax" ${inv.tax?"checked":""}><span class="track"></span><span class="sw-lbl">PPN 11%</span></label></div>
+          <div class="field full"><label class="switch"><input type="checkbox" id="edTax" ${inv.tax?"checked":""}><span class="track"></span><span class="sw-lbl">PPN ${Number(inv.taxRate||11)}%</span></label></div>
         </div>
         <div class="info-note" style="margin-top:14px">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.01"/></svg>
@@ -4290,8 +4312,12 @@ function openEditInvoice(inv){
   $("#edSave").onclick = () => {
     inv.custId = $("#edCust").value;
     inv.method = $("#edMethod").value;
-    inv.discPct = Math.min(100, Math.max(0, parseFloat($("#edDisc").value)||0));
-    inv.tax = $("#edTax").checked;
+    const oldDiscPct = Number(inv.discPct)||0, oldTax = !!inv.tax;
+    const nextDiscPct = Math.min(100, Math.max(0, parseFloat($("#edDisc").value)||0));
+    const nextTax = $("#edTax").checked;
+    if(inv.sourcePOS && (oldDiscPct!==nextDiscPct || oldTax!==nextTax)){ inv.sourcePOSEdited=true; inv.taxRate=11; }
+    inv.discPct = nextDiscPct;
+    inv.tax = nextTax;
     if(inv.method === "Kredit"){ inv.due = $("#edDue").value || addDays(TODAY,prefs.due); inv.status = "belum"; }
     else if(inv.status === "belum" && $("#edDue").value === (inv.due||"")){ /* biarkan */ }
     closeModal();
@@ -4445,6 +4471,8 @@ function openEditProduct(id){
           <div class="field"><label>Harga modal</label><input class="input" id="epCost" type="number" min="0" inputmode="numeric" value="${p.cost}"></div>
           <div class="field full"><label>Stok</label><input class="input" id="epStock" type="number" min="0" inputmode="numeric" value="${p.stock}"><div class="hint">Ubah langsung di sini, atau pakai tombol <b>+ Stok</b> untuk restok cepat.</div></div>
           <div class="field full"><label>Min. stok menipis</label><input class="input" id="epMinStock" type="number" min="0" step="1" inputmode="numeric" value="${p.minStock ?? 8}"><div class="hint">Peringatan “Stok menipis” muncul saat stok ≤ angka ini (default 8).</div></div>
+          <div class="field full"><label class="switch"><input type="checkbox" id="epActive" ${p.active!==false?"checked":""}><span class="track"></span><span class="sw-lbl">Aktif dijual</span></label><div class="hint">${p.needsPricing?"Isi harga jual di atas dan aktifkan barang sebelum dijual.":p.needsCost?"Harga modal belum ada; laporan laba belum akurat.":""}</div></div>
+          <div class="field full"><label class="switch"><input type="checkbox" id="epDemo" ${p.isDemo?"checked":""}><span class="track"></span><span class="sw-lbl">Barang demo/contoh (tidak dapat dijual)</span></label></div>
           <div class="field full"><label>Foto barang</label>
             <div class="photo-prev" style="display:flex;align-items:center;gap:12px">
               <div class="photo-box"><img id="epPhotoImg" alt="" hidden><span id="epPhotoIni">${escAttr(String(p.unit||"pcs").slice(0,2).toUpperCase())}</span></div>
@@ -4509,7 +4537,11 @@ function openEditProduct(id){
       cost:parseFloat($("#epCost").value)||0,
       stock:Math.max(0, parseFloat($("#epStock").value)||0),
       minStock:(()=>{ const v=parseInt($("#epMinStock").value,10); return Number.isFinite(v)?Math.max(0,v):8; })(),
-      barcode:bc || null
+      barcode:bc || null,
+      active:$("#epActive").checked,
+      isDemo:$("#epDemo").checked,
+      needsPricing:price<=0,
+      needsCost:!!(p.sourceCSV && p.sourceCSV.costMissing && (parseFloat($("#epCost").value)||0)<=0)
     });
     if(epPhoto !== undefined) p.img = epPhoto || null;
     closeModal();
@@ -4630,11 +4662,12 @@ function beepOK(){
   }catch(_){}
 }
 /* cari barang berdasarkan barcode (juga cocokkan kode tanpa digit cek) */
-function findByBarcode(code){
+function findByBarcode(code, allowInactive=false){
   const c = String(code||"").replace(/\s+/g,"");
   if(!c) return null;
-  return products.find(p => (p.barcode||"") === c) ||
-         products.find(p => (p.barcode||"") && (p.barcode||"").slice(0,-1) === c.slice(0,-1) && c.length > 6) ||
+  const list = allowInactive ? products : products.filter(isSellable);
+  return list.find(p => (p.barcode||"") === c) ||
+         list.find(p => (p.barcode||"") && (p.barcode||"").slice(0,-1) === c.slice(0,-1) && c.length > 6) ||
          null;
 }
 /* dialog pemindai; opts = { target:"list"|"product"|"invoice", onCode(fn) } */
@@ -4692,7 +4725,7 @@ function openScanModal(opts = {}){
     if(used) return;
     used = true;
     beepOK();
-    const p = findByBarcode(code);
+    const p = findByBarcode(code, !(opts.target === "invoice" || opts.target === "kasir"));
 
     if(opts.target === "product"){
       if(p && !opts.allowDuplicate){ showResult(`Barcode <b>${code}</b> sudah dipakai <b>${p.name}</b>`, true); used=false; return; }
@@ -4810,7 +4843,7 @@ function renderKasirTiles(){
     activeCats().map(c => `<button class="chip ${kasirCat===c?"active":""}" data-kcat="${c.replace(/"/g,"&quot;")}">${c}</button>`).join("");
   $$("#kasirCats .chip").forEach(b => b.addEventListener("click", ()=>{ kasirCat = b.dataset.kcat; renderKasirTiles(); }));
 
-  let list = products.slice();
+  let list = products.filter(isSellable);
   if(kasirCat !== "all") list = list.filter(p=>p.cat===kasirCat);
   if(kasirQuery) list = list.filter(p => p.name.toLowerCase().includes(kasirQuery) || (p.barcode||"").includes(kasirQuery) || p.cat.toLowerCase().includes(kasirQuery));
   wrap.innerHTML = list.map(p => {
@@ -4834,6 +4867,7 @@ function renderKasirTiles(){
   }));
 }
 function kasirAdd(p, qty = 1){
+  if(!p || !isSellable(p)){ toast("Barang nonaktif atau demo tidak dapat dijual"); return; }
   const row = kasirCart.find(r => r.pid === p.id);
   if(row) row.qty = +(row.qty + qty).toFixed(2);
   else kasirCart.push({ pid:p.id, name:p.name, qty, price:p.price, cost:p.cost, unit:p.unit, stock:p.stock });
@@ -5006,6 +5040,7 @@ $("#kasirFreeAdd").addEventListener("click", () => {
   const name = (nameEl.value||"").trim();
   const price = parseFloat(priceEl.value)||0;
   if(!name){ toast("Tulis nama barang bebas"); nameEl.focus(); return; }
+  if(findUnavailableProductByName(name)){ toast("Barang nonaktif/demo tidak dapat dijual. Aktifkan di Barang & Stok terlebih dahulu."); return; }
   if(!price){ toast("Isi harga barang bebas"); priceEl.focus(); return; }
   kasirCart.push({ pid:null, name, qty:1, price, cost:0, unit:"pcs", stock:Infinity });
   nameEl.value = ""; priceEl.value = ""; nameEl.focus();
@@ -5576,7 +5611,7 @@ function backupState(){
     localSettings
   };
 }
-function downloadLocalBackup(){
+function downloadLocalBackup(silent=false){
   try{
     const data = JSON.stringify(backupState());
     const blob = new Blob([data], {type:"application/json"});
@@ -5587,8 +5622,9 @@ function downloadLocalBackup(){
     a.href = url; a.download = `warung-berkah-jaya-backup-${stamp}.json`;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(()=>URL.revokeObjectURL(url), 30000);
-    toast("Cadangan JSON diunduh · simpan file di tempat aman");
-  }catch(e){ toast("Gagal membuat cadangan. Pastikan penyimpanan browser tersedia."); }
+    if(!silent) toast("Cadangan JSON diunduh · simpan file di tempat aman");
+    return true;
+  }catch(e){ if(!silent) toast("Gagal membuat cadangan. Pastikan penyimpanan browser tersedia."); return false; }
 }
 function restoreLocalBackup(file){
   if(!file) return;
@@ -5650,7 +5686,8 @@ function renderStorage(){
   const legend = $("#storageLegend"); if(legend) legend.innerHTML = `<span><i style="background:var(--brand)"></i> Data lokal · ${mb(bytes)}</span><span>${invoices.length} nota · ${products.length} barang · ${customers.length} pelanggan</span>`;
   ["bkDrive","bkCloud","bkWifi","bkFreq"].forEach(id=>{ const el=$("#"+id); const row=el&&el.closest(".set-row"); if(row) row.style.display="none"; });
   const hist = $("#backupHistory"); if(hist) hist.innerHTML = '<div class="empty"><b>Cadangan manual</b>Unduh file JSON berkala dan simpan salinannya di tempat aman. Data tidak tersinkron otomatis.</div>';
-  const importBtn = $("#bkImport"); if(importBtn) importBtn.style.display="none";
+  const importBtn = $("#bkImport"); if(importBtn){ importBtn.style.display=""; importBtn.onclick = openPOSImportPicker; }
+  const csvImportBtn = $("#bkImportCSV"); if(csvImportBtn){ csvImportBtn.style.display=""; csvImportBtn.onclick = openCSVImportPicker; }
   const saveBtn = $("#bkNow"); if(saveBtn) saveBtn.onclick = downloadLocalBackup;
   const restoreBtn = $("#bkRestore"); if(restoreBtn) restoreBtn.onclick = () => requirePin({title:"Pulihkan cadangan JSON", desc:"Pilih file cadangan Warung Berkah Jaya. Data PWA pada perangkat ini akan diganti.", danger:true}, ()=>{
     const input=document.createElement("input"); input.type="file"; input.accept=".json,application/json";
@@ -5658,6 +5695,816 @@ function renderStorage(){
   });
   const exportBtn = $("#bkExport"); if(exportBtn) exportBtn.onclick = downloadCSV;
 }
+/* Import adapter for the Warung POS JSON backup format.
+   This file is inserted inside the PWA's main IIFE by build.py. */
+function posClone(value){
+  if(value == null) return value;
+  return JSON.parse(JSON.stringify(value));
+}
+function posText(value, maxLength){
+  const max = maxLength || 240;
+  return String(value == null ? "" : value)
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, " ")
+    .replace(/[<>]/g, "")
+    .replace(/["`]/g, "’")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, max);
+}
+function posNumber(value, fallback){
+  if(value == null || value === "") return fallback;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+function posSafeImage(value){
+  if(typeof value !== "string" || value.length > 2*1024*1024) return null;
+  return /^data:image\/(?:jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/i.test(value) ? value : null;
+}
+function posSafeId(value){
+  return String(value == null ? "" : value).trim()
+    .replace(/[^A-Za-z0-9_-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 58) || "item";
+}
+function posNorm(value){ return String(value == null ? "" : value).trim().toLowerCase().replace(/\s+/g, " "); }
+function posLocalDate(sale){
+  const number = String(sale && sale.number || "");
+  const match = number.match(/^(\d{4})(\d{2})(\d{2})(?:-|$)/);
+  if(match){
+    const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+    const check = new Date(Date.UTC(year, month-1, day));
+    if(check.getUTCFullYear()===year && check.getUTCMonth()===month-1 && check.getUTCDate()===day)
+      return `${match[1]}-${match[2]}-${match[3]}`;
+  }
+  const d = new Date(sale && sale.at || "");
+  if(!Number.isNaN(d.getTime()))
+    return [d.getFullYear(), String(d.getMonth()+1).padStart(2,"0"), String(d.getDate()).padStart(2,"0")].join("-");
+  return "1970-01-01";
+}
+function posBuildImportPlan(root, fileName){
+  if(!root || typeof root !== "object" || root.format !== "warung-pos-backup" || Number(root.version) !== 1)
+    throw new Error("Format file bukan warung-pos-backup versi 1.");
+  const data = root.data;
+  if(!data || typeof data !== "object" || Array.isArray(data) || !Array.isArray(data.products) || !Array.isArray(data.sales))
+    throw new Error("Struktur backup tidak lengkap: daftar produk dan penjualan tidak ditemukan.");
+
+  const stats = {
+    productRows:data.products.length, mappedProducts:0, invalidProducts:0,
+    activeProducts:0, inactiveProducts:0, demoProducts:0,
+    validImages:0, invalidImages:0, duplicateSourceProductIds:0,
+    salesRows:data.sales.length, mappedSales:0, skippedSalesStatus:0,
+    invalidSales:0, duplicateSourceSaleIds:0, skippedLineItems:0,
+    missingProductRefs:0, nonEmptyShiftCount:Array.isArray(data.shifts)?data.shifts.length:0,
+    cashMoveCount:Array.isArray(data.cashMoves)?data.cashMoves.length:0,
+    auditCount:Array.isArray(data.audit)?data.audit.length:0,
+    userCount:Array.isArray(data.users)?data.users.length:0
+  };
+  const products = [];
+  const sourceProducts = new Map();
+  const seenSourceProductIds = new Set();
+  const usedLocalProductIds = new Set();
+  const invalidProductRows = [];
+  const categories = [];
+  const categoryKeys = new Set();
+  const addCategory = value => {
+    const name = posText(value, 80);
+    const key = posNorm(name);
+    if(name && !categoryKeys.has(key)){ categoryKeys.add(key); categories.push(name); }
+  };
+  if(Array.isArray(data.categories)) data.categories.forEach(addCategory);
+
+  data.products.forEach(src => {
+    if(!src || typeof src !== "object" || Array.isArray(src)){
+      stats.invalidProducts++; invalidProductRows.push(posClone(src)); return;
+    }
+    const sourceId = String(src.id == null ? "" : src.id).trim();
+    const name = posText(src.name, 180);
+    const price = posNumber(src.price, NaN);
+    if(!sourceId || !name || !Number.isFinite(price) || price < 0){
+      stats.invalidProducts++; invalidProductRows.push(posClone(src)); return;
+    }
+    if(seenSourceProductIds.has(sourceId)){
+      stats.duplicateSourceProductIds++; invalidProductRows.push(posClone(src)); return;
+    }
+    seenSourceProductIds.add(sourceId);
+    const active = !(src.active === false || src.active === 0 || String(src.active).toLowerCase() === "false");
+    const isDemo = src.isDemo === true || src.isDemo === 1 || String(src.isDemo).toLowerCase() === "true";
+    const sku = posText(src.sku, 80);
+    const localBase = "POS-" + posSafeId(sku || sourceId);
+    let localId = localBase, suffix = 2;
+    while(usedLocalProductIds.has(localId)){ localId = `${localBase}-${suffix++}`; }
+    usedLocalProductIds.add(localId);
+    const category = posText(src.category, 80) || "Lainnya";
+    addCategory(category);
+    const image = posSafeImage(src.image);
+    if(image) stats.validImages++;
+    else if(src.image){ stats.invalidImages++; }
+    const known = new Set(["id","sku","barcode","name","category","price","cost","stock","unit","minStock","image","active","isDemo","createdAt"]);
+    const extra = {};
+    Object.keys(src).forEach(key=>{ if(!known.has(key)) extra[key] = src[key]; });
+    const sourceMeta = {
+      system:"warung-pos-backup", id:sourceId,
+      sku:src.sku == null ? null : String(src.sku),
+      createdAt:src.createdAt == null ? null : src.createdAt,
+      active:src.active == null ? true : src.active,
+      isDemo:src.isDemo == null ? false : src.isDemo
+    };
+    if(Object.keys(extra).length) sourceMeta.unmappedFields = extra;
+    if(src.image && !image) sourceMeta.unrenderableImage = src.image;
+    const item = {
+      id:localId, name, cat:category,
+      barcode:posText(src.barcode, 64) || null,
+      sku:sku || null,
+      price, cost:posNumber(src.cost, 0), stock:posNumber(src.stock, 0),
+      unit:posText(src.unit, 32) || "pcs",
+      minStock:posNumber(src.minStock, 8),
+      img:image,
+      active, isDemo,
+      sourcePOS:sourceMeta
+    };
+    products.push(item);
+    sourceProducts.set(sourceId, item);
+    stats.mappedProducts++;
+    if(active && !isDemo) stats.activeProducts++;
+    else stats.inactiveProducts++;
+    if(isDemo) stats.demoProducts++;
+  });
+
+  const invoices = [];
+  const seenSourceSales = new Set();
+  const invalidSalesRows = [];
+  const unsupportedSalesRows = [];
+  const seenSaleKeys = new Set();
+  data.sales.forEach(src => {
+    if(!src || typeof src !== "object" || Array.isArray(src)){
+      stats.invalidSales++; invalidSalesRows.push(posClone(src)); return;
+    }
+    const status = String(src.status || "").trim().toLowerCase();
+    if(status !== "completed"){
+      stats.skippedSalesStatus++; unsupportedSalesRows.push(posClone(src)); return;
+    }
+    const sourceSaleId = String(src.id == null ? "" : src.id).trim();
+    const number = posText(src.number || sourceSaleId, 100);
+    if(!number){ stats.invalidSales++; invalidSalesRows.push(posClone(src)); return; }
+    const saleKey = sourceSaleId || number;
+    if(seenSourceSales.has(saleKey) || seenSaleKeys.has(number)){
+      stats.duplicateSourceSaleIds++; invalidSalesRows.push(posClone(src)); return;
+    }
+    seenSourceSales.add(saleKey); seenSaleKeys.add(number);
+    const srcItems = Array.isArray(src.items) ? src.items : [];
+    const items = [];
+    srcItems.forEach(line=>{
+      if(!line || typeof line !== "object" || Array.isArray(line)){
+        stats.skippedLineItems++; return;
+      }
+      const sourceProductId = String(line.productId == null ? "" : line.productId);
+      const found = sourceProductId ? sourceProducts.get(sourceProductId) : null;
+      const name = posText(line.name || (found && found.name), 180);
+      const qty = posNumber(line.qty, NaN), price = posNumber(line.price, NaN);
+      if(!name || !Number.isFinite(qty) || qty <= 0 || !Number.isFinite(price) || price < 0){
+        stats.skippedLineItems++; return;
+      }
+      if(sourceProductId && !found) stats.missingProductRefs++;
+      items.push({
+        pid:found ? found.id : null,
+        sourceProductId:sourceProductId || null,
+        name, qty, price,
+        cost:posNumber(line.cost, found ? found.cost : 0),
+        unit:posText(line.unit || (found && found.unit), 32) || "pcs"
+      });
+    });
+    if(!items.length){ stats.invalidSales++; invalidSalesRows.push(posClone(src)); return; }
+    const subtotalFallback = items.reduce((sum,line)=>sum + line.qty*line.price, 0);
+    const subtotal = posNumber(src.subtotal, subtotalFallback);
+    const discount = posNumber(src.discount, 0);
+    const tax = posNumber(src.tax, 0);
+    const total = posNumber(src.total, subtotal-discount+tax);
+    const taxRate = posNumber(src.taxRate, 11);
+    const date = posLocalDate(src);
+    const method = posText(src.method, 48) || "Tunai";
+    const paidAmount = posNumber(src.paid, total);
+    const invoiceId = "POS-" + posSafeId(number);
+    invoices.push({
+      id:invoiceId, sourcePOSNumber:number, date,
+      custId:"wbj-c-umum", custType:"Umum", custPhone:"", custAddr:"", salesman:"",
+      items, method, status:"lunas", due:null,
+      discPct:subtotal ? discount/subtotal*100 : 0,
+      tax:tax > 0, taxRate,
+      paid:[{amount:paidAmount, date, via:method, note:"Impor backup POS"}],
+      sourcePOS:posClone(src)
+    });
+    stats.mappedSales++;
+  });
+
+  const knownDataKeys = new Set(["schemaVersion","revision","updatedAt","store","printer","appearance","categories","users","products","sales","shifts","cashMoves","audit","counters"]);
+  const unknownDataKeys = Object.keys(data).filter(key=>!knownDataKeys.has(key));
+  stats.unknownDataKeys = unknownDataKeys.length;
+  const importedAt = new Date().toISOString();
+  const source = {
+    format:root.format, version:root.version,
+    checksum:typeof root.checksum === "string" ? root.checksum : null,
+    checksumVerified:false,
+    fileName:posText(fileName || "backup.json", 180),
+    revision:data.revision == null ? null : data.revision,
+    updatedAt:data.updatedAt == null ? null : data.updatedAt,
+    schemaVersion:data.schemaVersion == null ? null : data.schemaVersion,
+    importedAt,
+    store:posClone(data.store || {})
+  };
+  const unsupported = {
+    shifts:posClone(Array.isArray(data.shifts)?data.shifts:[]),
+    cashMoves:posClone(Array.isArray(data.cashMoves)?data.cashMoves:[]),
+    audit:posClone(Array.isArray(data.audit)?data.audit:[]),
+    counters:posClone(data.counters == null ? null : data.counters),
+    printer:posClone(data.printer == null ? null : data.printer),
+    appearance:posClone(data.appearance == null ? null : data.appearance),
+    usersNotImported:{
+      count:stats.userCount,
+      reason:"Akun POS tidak diaktifkan sebagai login PWA; hash dan salt kredensial sengaja tidak disalin.",
+      metadata:Array.isArray(data.users)?data.users.filter(u=>u&&typeof u==="object"&&!Array.isArray(u)).map(u=>({
+        id:u.id==null?null:String(u.id),name:posText(u.name,160),username:posText(u.username,80),
+        role:posText(u.role,48),active:u.active===false?false:true,createdAt:u.createdAt==null?null:u.createdAt
+      })):[]
+    },
+    invalidProductRows,
+    invalidSalesRows,
+    unsupportedSalesRows,
+    unknownDataKeys
+  };
+  const archive = {
+    kind:"warung-pos-backup-import-archive",
+    source, summary:posClone(stats), unsupported
+  };
+  const storeSource = data.store && typeof data.store === "object" ? data.store : {};
+  const printerSource = data.printer && typeof data.printer === "object" ? data.printer : {};
+  const logo = posSafeImage(storeSource.logo);
+  return {
+    meta:source, stats, products, invoices, categories, archive,
+    store:{
+      name:posText(storeSource.name, 120),
+      address:posText(storeSource.address, 300),
+      phone:posText(storeSource.phone, 80),
+      footer:posText(storeSource.footer, 300),
+      logo,
+      hasLogoField:Object.prototype.hasOwnProperty.call(storeSource,"logo"),
+      invalidLogo:!!storeSource.logo && !logo
+    },
+    printer:{width:posNumber(printerSource.width, NaN)}
+  };
+}
+function posComposeImport(plan, mode, current){
+  const replace = mode === "replace";
+  const old = current || {};
+  const outProducts = replace ? [] : (Array.isArray(old.products)?old.products.slice():[]);
+  const outInvoices = replace ? [] : (Array.isArray(old.invoices)?old.invoices.slice():[]);
+  const sourceToLocal = new Map();
+  const report = {
+    mode:replace?"replace":"merge",
+    productsAdded:0, productsReused:0, productsSkippedSourceDuplicate:0,
+    productConflicts:0, salesAdded:0, salesSkippedDuplicate:0,
+    linesWithoutCatalogProduct:0, archivedUnsupported:0
+  };
+  const conflicts = [];
+  const uniqueProductId = base => {
+    let id=String(base||"POS-item"), n=2;
+    while(outProducts.some(p=>String(p.id)===id)) id=`${base}-${n++}`;
+    return id;
+  };
+  const sourceIdOf = p => p && p.sourcePOS && p.sourcePOS.id != null ? String(p.sourcePOS.id) : "";
+  const barcodeOf = p => posNorm(p && p.barcode);
+  const skuOf = p => posNorm((p && p.sku) || (p && p.sourcePOS && p.sourcePOS.sku));
+  (plan.products || []).forEach(candidate=>{
+    const sourceId=sourceIdOf(candidate);
+    if(!replace){
+      const sameSource=outProducts.find(p=>sourceId && sourceIdOf(p)===sourceId);
+      if(sameSource){ sourceToLocal.set(sourceId,String(sameSource.id)); report.productsSkippedSourceDuplicate++; return; }
+      const barcode=barcodeOf(candidate), sku=skuOf(candidate);
+      const collision=outProducts.find(p=>barcode && barcodeOf(p)===barcode) ||
+        outProducts.find(p=>sku && skuOf(p)===sku);
+      if(collision){
+        const sameName=posNorm(collision.name)===posNorm(candidate.name);
+        const sameSku=!sku || !skuOf(collision) || sku===skuOf(collision);
+        if(sameName && sameSku){
+          sourceToLocal.set(sourceId,String(collision.id)); report.productsReused++; return;
+        }
+        sourceToLocal.set(sourceId,""); report.productConflicts++;
+        conflicts.push(posClone(candidate)); return;
+      }
+    }
+    const copy=posClone(candidate);
+    if(!replace) copy.id=uniqueProductId(copy.id);
+    else if(outProducts.some(p=>String(p.id)===String(copy.id))) copy.id=uniqueProductId(copy.id);
+    outProducts.push(copy);
+    sourceToLocal.set(sourceId,String(copy.id));
+    report.productsAdded++;
+  });
+
+  const uniqueInvoiceId = base => {
+    let id=String(base||"POS-nota"), n=2;
+    while(outInvoices.some(i=>String(i.id)===id)) id=`${base}-${n++}`;
+    return id;
+  };
+  const existingSales = Array.isArray(old.invoices)?old.invoices:[];
+  (plan.invoices || []).forEach(candidate=>{
+    const raw=candidate.sourcePOS || {};
+    const sourceId=String(raw.id == null ? "" : raw.id);
+    const sourceNumber=String(raw.number || candidate.sourcePOSNumber || "");
+    if(!replace){
+      const duplicate=existingSales.find(i=>{
+        const s=i && i.sourcePOS || {};
+        return (sourceId && String(s.id == null ? "" : s.id)===sourceId) ||
+          (sourceNumber && (String(s.number || i.sourcePOSNumber || "")===sourceNumber));
+      });
+      if(duplicate){ report.salesSkippedDuplicate++; return; }
+    }
+    const copy=posClone(candidate);
+    copy.items=(candidate.items || []).map(line=>{
+      const item=posClone(line);
+      const mapped=line.sourceProductId ? sourceToLocal.get(String(line.sourceProductId)) : null;
+      item.pid=mapped || null;
+      delete item.sourceProductId;
+      if(!item.pid) report.linesWithoutCatalogProduct++;
+      return item;
+    });
+    if(!replace) copy.id=uniqueInvoiceId(copy.id);
+    else if(outInvoices.some(i=>String(i.id)===String(copy.id))) copy.id=uniqueInvoiceId(copy.id);
+    outInvoices.push(copy); report.salesAdded++;
+  });
+
+  let outCustomers=Array.isArray(old.customers)?old.customers.slice():[];
+  if(!outCustomers.some(c=>String(c && c.id) === "wbj-c-umum"))
+    outCustomers.push({id:"wbj-c-umum",name:"Pelanggan Umum",type:"Umum",phone:"",city:"",address:""});
+
+  const nextStore=Object.assign({},old.store || {});
+  const sourceStore=plan.store || {};
+  const defaultValue={
+    name:value=>!String(value||"").trim() || posNorm(value)==="warung berkah jaya",
+    addr:value=>!String(value||"").trim(), phone:value=>!String(value||"").trim(),
+    footer:value=>!String(value||"").trim() || value==="Terima kasih telah berbelanja.",
+    logo:value=>!value
+  };
+  const assignStore=(target,sourceKey,value,hasField)=>{
+    if(!hasField) return;
+    const currentValue=nextStore[target];
+    if(replace || (defaultValue[target] && defaultValue[target](currentValue))) nextStore[target]=value;
+  };
+  assignStore("name","name",sourceStore.name,!!sourceStore.name);
+  assignStore("addr","address",sourceStore.address,Object.prototype.hasOwnProperty.call(sourceStore,"address") || !!plan.store);
+  assignStore("phone","phone",sourceStore.phone,Object.prototype.hasOwnProperty.call(sourceStore,"phone") || !!plan.store);
+  assignStore("footer","footer",sourceStore.footer,Object.prototype.hasOwnProperty.call(sourceStore,"footer") || !!plan.store);
+  assignStore("logo","logo",sourceStore.logo,!!sourceStore.hasLogoField);
+
+  let nextCategories;
+  if(replace) nextCategories=(plan.categories || []).slice();
+  else{
+    nextCategories=(Array.isArray(old.categories)?old.categories.slice():[]);
+    const known=new Set(nextCategories.map(posNorm));
+    (plan.categories || []).forEach(c=>{if(c && !known.has(posNorm(c))){known.add(posNorm(c));nextCategories.push(c);}});
+  }
+  const nextDisabled=replace?[]:(Array.isArray(old.disabledCats)?old.disabledCats.slice():[]);
+  const nextPrefs=Object.assign({},old.prefs || {});
+  const width=Number(plan.printer && plan.printer.width);
+  if((width===58 || width===80) && (replace || !nextPrefs.paper || String(nextPrefs.paper)==="58")) nextPrefs.paper=String(width);
+
+  const archives=Array.isArray(old.sourcePOSArchives)?old.sourcePOSArchives.map(posClone):[];
+  const archive=posClone(plan.archive);
+  archive.result={mode:replace?"replace":"merge", importedProducts:report.productsAdded,
+    reusedProducts:report.productsReused, productConflicts:report.productConflicts,
+    skippedProductDuplicates:report.productsSkippedSourceDuplicate,
+    importedSales:report.salesAdded, skippedSaleDuplicates:report.salesSkippedDuplicate,
+    linesWithoutCatalogProduct:report.linesWithoutCatalogProduct,
+    conflictProducts:conflicts};
+  const archiveKey=a=>{
+    const s=a && a.source || {};
+    return [s.checksum||"",s.revision==null?"":s.revision,s.updatedAt||""].join("|");
+  };
+  const archiveIndex=archives.findIndex(a=>archiveKey(a)===archiveKey(archive));
+  if(archiveIndex<0) archives.push(archive);
+  else if(conflicts.length){
+    const prior=archives[archiveIndex];
+    prior.result=archive.result;
+    prior.lastReimportedAt=archive.source.importedAt;
+  }
+  report.archivedUnsupported={
+    shifts:plan.stats.nonEmptyShiftCount, cashMoves:plan.stats.cashMoveCount,
+    audit:plan.stats.auditCount, usersNotImported:plan.stats.userCount,
+    printerAndAppearance:true, unknownDataKeys:(plan.archive.unsupported.unknownDataKeys||[]).length
+  };
+  report.archiveCount=archives.length;
+  let maxSeq=Number(old.invSeq)||0;
+  outInvoices.forEach(inv=>{const m=String(inv.id||"").match(/(\d+)\s*$/);if(m)maxSeq=Math.max(maxSeq,Number(m[1])||0);});
+  return Object.assign({},old,{
+    products:outProducts,invoices:outInvoices,customers:outCustomers,
+    store:nextStore,prefs:nextPrefs,categories:nextCategories,disabledCats:nextDisabled,
+    sourcePOSArchives:archives,invSeq:maxSeq,demoWiped:false,report
+  });
+}
+function posEscapeHtml(value){
+  return String(value == null ? "" : value).replace(/&/g,"&amp;").replace(/</g,"&lt;")
+    .replace(/>/g,"&gt;").replace(/\"/g,"&quot;").replace(/'/g,"&#39;");
+}
+function posCount(value){ return (Number(value)||0).toLocaleString("id-ID"); }
+function openPOSImportPicker(){
+  const input=document.createElement("input");
+  input.type="file"; input.accept=".json,application/json";
+  input.onchange=()=>{const file=input.files&&input.files[0];if(file)readPOSImportFile(file);};
+  input.click();
+}
+function readPOSImportFile(file){
+  if(!file) return;
+  if(file.size>50*1024*1024){toast("File backup terlalu besar (maksimal 50 MB). File sumber tidak diubah.");return;}
+  const reader=new FileReader();
+  reader.onerror=()=>toast("File backup tidak dapat dibaca. Data PWA tidak berubah.");
+  reader.onload=()=>{
+    try{
+      const root=JSON.parse(String(reader.result||""));
+      const plan=posBuildImportPlan(root,file.name);
+      showPOSImportPreview(plan);
+    }catch(error){
+      toast((error&&error.message?error.message:"Backup tidak dapat diproses.")+" Data PWA tidak berubah.");
+    }
+  };
+  reader.readAsText(file);
+}
+function showPOSImportPreview(plan){
+  const currentProducts=products.length, currentInvoices=invoices.length;
+  const meta=plan.meta||{}, s=plan.stats||{};
+  const modeDetails=`Saat ini di PWA: ${posCount(currentProducts)} barang dan ${posCount(currentInvoices)} nota.`;
+  $("#modalRoot").innerHTML=`<div class="overlay">
+    <div class="sheet" style="max-width:700px">
+      <div class="sheet-head"><div><h3>Impor backup Warung POS</h3><p>${posEscapeHtml(meta.fileName||"backup.json")} · revisi ${posEscapeHtml(meta.revision==null?"—":meta.revision)}</p></div>
+        <button class="icon-btn" data-close-modal aria-label="Tutup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+      <div class="sheet-body">
+        <div class="info-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.01"/></svg>
+          <span>File sumber tidak akan diubah. Checksum ${meta.checksum?`<code>${posEscapeHtml(meta.checksum)}</code>`:"tidak tersedia"} belum diverifikasi oleh PWA. Simpan file asli dengan aman.</span>
+        </div>
+        <div class="detail-rows" style="margin:14px 2px">
+          <div class="detail-row"><span>Katalog</span><b>${posCount(s.mappedProducts)} produk · ${posCount(s.activeProducts)} aktif · ${posCount(s.inactiveProducts)} nonaktif · ${posCount(s.demoProducts)} demo</b></div>
+          <div class="detail-row"><span>Transaksi</span><b>${posCount(s.mappedSales)} penjualan selesai → nota lunas · total/tarif pajak sumber dipertahankan · Pelanggan Umum</b></div>
+          <div class="detail-row"><span>Profil &amp; printer</span><b>Field profil toko dipetakan · lebar 58/80 mm jika didukung; pengaturan lain diarsipkan</b></div>
+          <div class="detail-row"><span>Gambar</span><b>${posCount(s.validImages)} valid · ${posCount(s.invalidImages)} tidak ditampilkan</b></div>
+          <div class="detail-row"><span>Bagian tak didukung</span><b>${posCount(s.nonEmptyShiftCount)} shift · ${posCount(s.cashMoveCount)} kas move · ${posCount(s.auditCount)} log audit</b></div>
+          <div class="detail-row"><span>Akun POS</span><b>${posCount(s.userCount)} akun tidak diaktifkan sebagai login; salt/hash tidak disalin</b></div>
+        </div>
+        <div class="info-note" style="margin-bottom:14px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.01"/></svg>
+          <span>Shift, kas move, audit, printer, tampilan, counter, dan baris yang tidak dapat dipetakan disimpan sebagai arsip lokal di PWA (tanpa data hash akun). Penjualan ditautkan ke produk umum bila daftar pelanggan tidak ada. Pertahankan file backup asli untuk data akun POS.</span>
+        </div>
+        ${s.invalidProducts||s.invalidSales||s.skippedSalesStatus||s.skippedLineItems||s.missingProductRefs||s.unknownDataKeys?`<div class="info-note" style="margin-bottom:14px"><span>Catatan pemetaan: ${posCount(s.invalidProducts)} produk dan ${posCount(s.invalidSales)} nota tidak valid; ${posCount(s.skippedSalesStatus)} penjualan berstatus lain tidak diimpor; ${posCount(s.skippedLineItems)} baris tidak valid; ${posCount(s.missingProductRefs)} referensi produk tidak cocok. ${posCount(s.unknownDataKeys)} bagian tidak dikenal tidak ditafsirkan dan tetap hanya ada pada file asli.</span></div>`:""}
+        <div style="font-size:11px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;color:var(--muted);margin:0 2px 8px">Pilih cara memasukkan</div>
+        <label class="set-row" style="align-items:flex-start;gap:10px;padding:11px 12px;border:1px solid var(--line2);border-radius:12px;margin-bottom:8px;cursor:pointer">
+          <input type="radio" name="posImportMode" value="merge" checked style="margin-top:3px">
+          <span class="list-main"><b>Gabungkan — aman, tidak menimpa data lama</b><span>Tambah produk/nota baru; ID yang sudah pernah diimpor dilewati. Konflik barcode tidak menimpa produk lama. Field profil toko yang masih kosong/default dapat diisi.</span></span>
+        </label>
+        <label class="set-row" style="align-items:flex-start;gap:10px;padding:11px 12px;border:1px solid var(--line2);border-radius:12px;cursor:pointer">
+          <input type="radio" name="posImportMode" value="replace" style="margin-top:3px">
+          <span class="list-main"><b>Ganti katalog &amp; nota — tindakan destruktif</b><span>Produk, kategori, nota, serta field profil toko yang tersedia diganti oleh data backup. Pelanggan, rekening, PIN, log, arsip impor lama, dan data browser/aplikasi lain tetap dipertahankan. PWA mengunduh cadangan sebelum mengganti.</span></span>
+        </label>
+        <div id="posImportModeHelp" class="hint" style="margin:8px 2px 0">${modeDetails} Mode Gabungkan adalah pilihan awal.</div>
+      </div>
+      <div class="sheet-foot"><button class="btn" data-close-modal>Batal</button><button class="btn btn-primary" id="posImportCommit">Gabungkan tanpa menimpa</button></div>
+    </div>
+  </div>`;
+  const radios=Array.from(document.querySelectorAll('#modalRoot input[name="posImportMode"]'));
+  const help=document.getElementById("posImportModeHelp"), commit=document.getElementById("posImportCommit");
+  const update=()=>{
+    const mode=radios.find(r=>r.checked)?.value||"merge";
+    if(mode==="replace"){
+      commit.textContent="Ganti katalog & nota";
+      commit.classList.remove("btn-primary"); commit.classList.add("btn-danger");
+      help.textContent=`${modeDetails} Jika diteruskan, barang, kategori, nota, dan field profil toko yang didukung akan diganti; data PWA sebelum penggantian diunduh sebagai cadangan terlebih dahulu.`;
+    }else{
+      commit.textContent="Gabungkan tanpa menimpa";
+      commit.classList.remove("btn-danger"); commit.classList.add("btn-primary");
+      help.textContent=`${modeDetails} Mode Gabungkan adalah pilihan awal.`;
+    }
+  };
+  radios.forEach(r=>r.addEventListener("change",update));
+  commit.onclick=()=>{
+    const mode=radios.find(r=>r.checked)?.value||"merge";
+    const proceed=()=>commitPOSImport(plan,mode);
+    requirePin({title:"Konfirmasi impor backup POS",desc:mode==="replace"?"Penggantian katalog dan nota memerlukan konfirmasi PIN.":"Memasukkan backup Warung POS memerlukan konfirmasi PIN."},proceed);
+  };
+}
+function commitPOSImport(plan,mode){
+  if(mode==="replace"){
+    const message=`Ganti katalog, kategori, dan nota PWA saat ini?\n\nBarang sekarang: ${products.length}\nNota sekarang: ${invoices.length}\nBarang dari backup: ${plan.stats.mappedProducts}\nPenjualan selesai dari backup: ${plan.stats.mappedSales}\n\nField profil toko yang didukung juga diperbarui. Pelanggan, rekening, PIN, log, dan arsip impor lama PWA dipertahankan. Cadangan PWA akan diunduh sebelum perubahan.`;
+    if(!window.confirm(message)) return;
+    if(!downloadLocalBackup(true)){toast("Cadangan PWA tidak berhasil dibuat; penggantian dibatalkan.");return;}
+  }
+  try{
+    const current={
+      products:products.slice(), invoices:invoices.slice(), customers:customers.slice(),
+      store:posClone(store), prefs:posClone(prefs), categories:categories.slice(),
+      disabledCats:disabledCats.slice(), sourcePOSArchives:sourcePOSArchives.slice(),
+      accounts:accounts.slice(), security:posClone(security), salesmen:salesmen.slice(),
+      invSeq, demoWiped
+    };
+    const next=posComposeImport(plan,mode,current);
+    const keys=[NSKEY,CATS_KEY,DISABLED_CATS_KEY], old={};
+    keys.forEach(key=>{const value=localStorage.getItem(key);old[key]={exists:value!==null,value};});
+    const state=Object.assign({},nsCollect(),{
+      store:next.store,products:next.products,customers:next.customers,invoices:next.invoices,
+      prefs:next.prefs,sourcePOSArchives:next.sourcePOSArchives,
+      invSeq:next.invSeq,demoWiped:false,at:Date.now()
+    });
+    try{
+      localStorage.setItem(CATS_KEY,JSON.stringify(next.categories));
+      localStorage.setItem(DISABLED_CATS_KEY,JSON.stringify(next.disabledCats));
+      localStorage.setItem(NSKEY,nsEncodeState(state));
+    }catch(err){
+      keys.forEach(key=>{try{if(old[key].exists)localStorage.setItem(key,old[key].value);else localStorage.removeItem(key);}catch(_){}});
+      throw err;
+    }
+    Object.assign(store,next.store); nsSetArr(products,next.products); nsSetArr(customers,next.customers); nsSetArr(invoices,next.invoices);
+    Object.assign(prefs,next.prefs); sourcePOSArchives=next.sourcePOSArchives;
+    categories=next.categories; disabledCats=next.disabledCats; invSeq=next.invSeq; demoWiped=false;
+    nsDirty=false;
+    try{logActivity("impor",`Impor backup Warung POS · ${next.report.productsAdded} barang · ${next.report.salesAdded} nota (${mode})`);}catch(_){}
+    try{nsSave();}catch(_){}
+    try{applyStoreIdentity();renderDashboard();renderInvoices();renderNewInvoice();renderProducts();renderCustomers();renderReports();renderKasirTiles();renderStorage();}catch(_){}
+    closeModal(); showPOSImportResult(next.report,plan,mode);
+  }catch(error){
+    const quota=error&&(error.name==="QuotaExceededError"||/quota|storage/i.test(String(error.message||"")));
+    toast(quota?"Ruang penyimpanan browser tidak cukup. Data sebelumnya tetap dipertahankan; tidak perlu menghapus data browser.":"Impor gagal. Data sebelumnya tetap dipertahankan.");
+  }
+}
+function showPOSImportResult(report,plan,mode){
+  const a=report.archivedUnsupported||{};
+  $("#modalRoot").innerHTML=`<div class="overlay"><div class="sheet" style="max-width:620px">
+    <div class="sheet-head"><div><h3>Impor selesai</h3><p>${mode==="replace"?"Katalog, kategori & nota diganti sesuai data backup":"Data baru digabungkan tanpa menimpa data lama"}</p></div><button class="icon-btn" data-close-modal><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="sheet-body">
+      <div class="detail-rows">
+        <div class="detail-row"><span>Produk baru</span><b>${posCount(report.productsAdded)} · ${posCount(plan.stats.activeProducts)} aktif dalam backup</b></div>
+        <div class="detail-row"><span>Nota baru</span><b>${posCount(report.salesAdded)} · duplikat dilewati ${posCount(report.salesSkippedDuplicate)}</b></div>
+        <div class="detail-row"><span>Konflik katalog</span><b>${posCount(report.productConflicts)} konflik barcode/SKU tidak menimpa data lama</b></div>
+        <div class="detail-row"><span>Baris transaksi</span><b>${posCount(report.linesWithoutCatalogProduct)} disimpan sebagai barang bebas dengan nama/harga dari nota</b></div>
+        <div class="detail-row"><span>Arsip POS lokal</span><b>${posCount(a.shifts)} shift · ${posCount(a.cashMoves)} kas move · ${posCount(a.audit)} log audit</b></div>
+        <div class="detail-row"><span>Akun POS</span><b>${posCount(a.usersNotImported)} tidak diaktifkan sebagai login; salt/hash dihilangkan, metadata masuk arsip</b></div>
+      </div>
+      <div class="info-note" style="margin-top:14px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.01"/></svg><span>Backup sumber tetap tidak diubah. Simpan file asli di tempat aman; checksum sumber belum diverifikasi. Data PWA tersimpan lokal di browser perangkat ini.</span></div>
+    </div><div class="sheet-foot"><button class="btn btn-primary" data-close-modal>Selesai</button></div>
+  </div></div>`;
+}
+
+/* CSV product-catalog importer. Inserted after the POS JSON adapter inside the PWA IIFE. */
+function csvDetectDelimiter(text){
+  const firstLine=(String(text||"").replace(/^\uFEFF/,"").split(/\r?\n/).find(line=>line.trim())||"");
+  const counts={",":0,";":0,"\t":0};
+  let quoted=false;
+  for(let i=0;i<firstLine.length;i++){
+    const c=firstLine[i];
+    if(c==='"'){
+      if(quoted&&firstLine[i+1]==='"'){i++;continue;}
+      quoted=!quoted;continue;
+    }
+    if(!quoted&&Object.prototype.hasOwnProperty.call(counts,c)) counts[c]++;
+  }
+  return Object.keys(counts).sort((a,b)=>counts[b]-counts[a])[0]||",";
+}
+function csvParseRows(text,delimiter){
+  const input=String(text||"").replace(/^\uFEFF/,"");
+  const rows=[];let row=[],field="",quoted=false;
+  for(let i=0;i<input.length;i++){
+    const c=input[i];
+    if(quoted){
+      if(c==='"'&&input[i+1]==='"'){field+='"';i++;}
+      else if(c==='"') quoted=false;
+      else field+=c;
+      continue;
+    }
+    if(c==='"'&&field===""){quoted=true;continue;}
+    if(c===delimiter){row.push(field);field="";continue;}
+    if(c==="\n"||c==="\r"){
+      row.push(field);field="";
+      if(row.some(value=>String(value).trim()!=="")) rows.push(row);
+      row=[];
+      if(c==="\r"&&input[i+1]==="\n")i++;
+      continue;
+    }
+    field+=c;
+  }
+  if(quoted) throw new Error("CSV memiliki tanda kutip yang tidak berpasangan.");
+  row.push(field);
+  if(row.some(value=>String(value).trim()!=="")) rows.push(row);
+  return rows;
+}
+function csvHeaderNormalize(value){
+  return String(value==null?"":value).replace(/^\uFEFF/,"").normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g,"").trim().toLowerCase()
+    .replace(/[\s-]+/g,"_").replace(/[^a-z0-9_]/g,"");
+}
+function csvParseNumber(value){
+  const raw=String(value==null?"":value).trim();
+  if(!raw) return {value:null,missing:true,valid:true};
+  let s=raw.replace(/(?:rp|idr)/gi,"").replace(/[\s\u00a0]/g,"").replace(/[^0-9,.+-]/g,"");
+  if(!s||!/[0-9]/.test(s)) return {value:null,missing:false,valid:false};
+  const comma=s.lastIndexOf(","),dot=s.lastIndexOf(".");
+  if(comma>=0&&dot>=0){
+    if(comma>dot)s=s.replace(/\./g,"").replace(",",".");
+    else s=s.replace(/,/g,"");
+  }else if(comma>=0){
+    const tail=s.length-comma-1;
+    if(tail===3&&comma>0)s=s.replace(/,/g,"");
+    else s=s.replace(/,/g,".");
+  }else if(dot>=0&&/^[-+]?\d{1,3}(?:\.\d{3})+$/.test(s)){
+    s=s.replace(/\./g,"");
+  }
+  const number=Number(s);
+  return Number.isFinite(number)?{value:number,missing:false,valid:true}:{value:null,missing:false,valid:false};
+}
+function csvFingerprint(text){
+  let hash=0x811c9dc5;const value=String(text||"");
+  for(let i=0;i<value.length;i++){hash^=value.charCodeAt(i);hash=Math.imul(hash,0x01000193)>>>0;}
+  return hash.toString(16).padStart(8,"0");
+}
+function csvBuildPlan(text,fileName){
+  if(typeof text!=="string"||!text.trim()) throw new Error("CSV kosong atau tidak bisa dibaca.");
+  const delimiter=csvDetectDelimiter(text),rows=csvParseRows(text,delimiter);
+  if(rows.length<1) throw new Error("CSV tidak memiliki header kolom.");
+  const headers=rows[0].map((value,index)=>String(value==null?"":value).trim()||`kolom_${index+1}`);
+  const normalized=headers.map(csvHeaderNormalize);
+  const aliases={
+    name:["nama","name","nama_barang","product_name","produk"],
+    barcode:["barcode","bar_code","ean","kode_barcode","kodebatang"],
+    sku:["sku","kode","kode_barang","product_code"],
+    category:["kategori","category","cat"],
+    unit:["satuan","unit"],
+    cost:["modal","cost","harga_modal","harga_beli","purchase_price"],
+    price:["harga","harga_jual","price","selling_price"],
+    stock:["stok_fisik","stok","stock","qty","quantity"],
+    minStock:["min_stok","minstock","minimum_stock","reorder_level"]
+  };
+  const columns={};
+  Object.keys(aliases).forEach(key=>{columns[key]=normalized.findIndex(header=>aliases[key].includes(header));});
+  if(columns.name<0) throw new Error("Kolom nama tidak ditemukan. Gunakan header nama/nama_barang/name.");
+  const mappedIndexes=new Set(Object.values(columns).filter(index=>index>=0));
+  const extraColumns=headers.filter((_,index)=>!mappedIndexes.has(index));
+  const stats={rows:Math.max(0,rows.length-1),validRows:0,invalidRows:0,duplicateRows:0,
+    missingPrice:0,missingCost:0,missingStock:0,zeroStock:0,noBarcode:0,noSku:0,
+    extraColumns:extraColumns.length};
+  const products=[],invalidRows=[],duplicateRows=[],seen=new Set();
+  const categories=[],categorySet=new Set();
+  const addCategory=value=>{const name=posText(value,80);const key=posNorm(name);if(name&&!categorySet.has(key)){categorySet.add(key);categories.push(name);}};
+  const cell=(cells,key)=>columns[key]>=0?String(cells[columns[key]]==null?"":cells[columns[key]]).trim():"";
+  for(let rowIndex=1;rowIndex<rows.length;rowIndex++){
+    const cells=rows[rowIndex];
+    const raw={};
+    headers.forEach((header,index)=>{
+      let key=header;
+      if(Object.prototype.hasOwnProperty.call(raw,key))key=`${key}__${index+1}`;
+      raw[key]=String(cells[index]==null?"":cells[index]);
+    });
+    if(cells.length>headers.length)raw.__extra_cells=cells.slice(headers.length);
+    const rowNumber=rowIndex+1;
+    const name=posText(cell(cells,"name"),180);
+    if(!name){stats.invalidRows++;invalidRows.push({rowNumber,reason:"Nama barang kosong",raw});continue;}
+    const parsed={};let badNumber="";
+    ["price","cost","stock","minStock"].forEach(key=>{
+      const result=csvParseNumber(cell(cells,key));parsed[key]=result;
+      if(!result.valid&&!badNumber)badNumber=key;
+    });
+    if(badNumber){stats.invalidRows++;invalidRows.push({rowNumber,reason:`Angka tidak valid pada kolom ${badNumber}`,raw});continue;}
+    const price=parsed.price.value==null?0:parsed.price.value;
+    const cost=parsed.cost.value==null?0:parsed.cost.value;
+    const stock=parsed.stock.value==null?0:parsed.stock.value;
+    const minStock=parsed.minStock.value==null?8:parsed.minStock.value;
+    if(price<0||cost<0||stock<0||minStock<0){stats.invalidRows++;invalidRows.push({rowNumber,reason:"Harga/stok negatif tidak dimasukkan",raw});continue;}
+    const barcode=posText(cell(cells,"barcode"),64)||null;
+    const sku=posText(cell(cells,"sku"),80)||null;
+    const category=posText(cell(cells,"category"),80)||"Lainnya";
+    const unit=posText(cell(cells,"unit"),32)||"pcs";
+    addCategory(category);
+    if(!barcode)stats.noBarcode++;if(!sku)stats.noSku++;
+    if(parsed.price.missing||price<=0)stats.missingPrice++;
+    if(parsed.cost.missing)stats.missingCost++;
+    if(parsed.stock.missing)stats.missingStock++;
+    if(stock===0)stats.zeroStock++;
+    const naturalKey=barcode?`barcode:${barcode}`:sku?`sku:${sku}`:`name:${csvHeaderNormalize(name)}|${csvHeaderNormalize(category)}|${csvHeaderNormalize(unit)}`;
+    if(seen.has(naturalKey)){stats.duplicateRows++;duplicateRows.push({rowNumber,reason:"Barcode/SKU/nama-kategori-satuan berulang di CSV",raw});continue;}
+    seen.add(naturalKey);
+    const localId="CSV-"+posSafeId(barcode||sku||`${name}-${rowNumber}`);
+    const sourceCSV={system:"csv-catalog",key:naturalKey,fileName:posText(fileName||"catalog.csv",180),rowNumber,raw,
+      priceMissing:parsed.price.missing||price<=0,costMissing:parsed.cost.missing,stockMissing:parsed.stock.missing};
+    products.push({id:localId,name,cat:category,barcode,sku,unit,price,cost,stock,minStock,img:null,
+      active:price>0,isDemo:false,needsPricing:price<=0,needsCost:parsed.cost.missing,sourceCSV});
+    stats.validRows++;
+  }
+  if(!products.length&&!invalidRows.length&&!duplicateRows.length)throw new Error("Tidak ada baris produk yang dapat dibaca.");
+  const importedAt=new Date().toISOString();
+  const metadata={format:"csv-product-catalog",fileName:posText(fileName||"catalog.csv",180),delimiter,
+    fingerprint:csvFingerprint(text),headers:headers.slice(),extraColumns:extraColumns.slice(),importedAt};
+  const archive={kind:"csv-catalog-import-archive",source:metadata,summary:posClone(stats),
+    invalidRows,duplicateRows};
+  return {metadata,stats,headers,extraColumns,products,categories,archive};
+}
+function csvComposeImport(plan,current){
+  const old=current||{};
+  const products=Array.isArray(old.products)?old.products.slice():[];
+  const categories=Array.isArray(old.categories)?old.categories.slice():[];
+  const report={productsAdded:0,productsReused:0,duplicatesSkipped:0,conflicts:0,
+    invalidRows:plan.stats.invalidRows,duplicateRowsInFile:plan.stats.duplicateRows,
+    needsPricing:0,needsCost:0};
+  const conflicts=[];
+  const sourceKeyOf=p=>p&&p.sourceCSV&&p.sourceCSV.key?String(p.sourceCSV.key):"";
+  const barcodeOf=p=>posNorm(p&&p.barcode),skuOf=p=>posNorm(p&&p.sku);
+  const uniqueId=base=>{let id=String(base||"CSV-product"),suffix=2;while(products.some(p=>String(p.id)===id))id=`${base}-${suffix++}`;return id;};
+  for(const candidate of plan.products||[]){
+    const key=sourceKeyOf(candidate);
+    if(products.some(p=>key&&sourceKeyOf(p)===key)){report.duplicatesSkipped++;continue;}
+    const barcode=barcodeOf(candidate),sku=skuOf(candidate);
+    const collision=products.find(p=>barcode&&barcodeOf(p)===barcode)||products.find(p=>sku&&skuOf(p)===sku);
+    if(collision){
+      if(posNorm(collision.name)===posNorm(candidate.name))report.productsReused++;
+      else{report.conflicts++;conflicts.push({rowNumber:candidate.sourceCSV.rowNumber,reason:"Barcode/SKU sudah dipakai produk lain",raw:posClone(candidate.sourceCSV.raw)});}
+      continue;
+    }
+    const copy=posClone(candidate);
+    const existingCategory=categories.find(category=>posNorm(category)===posNorm(copy.cat));
+    if(existingCategory)copy.cat=existingCategory;
+    else categories.push(copy.cat);
+    copy.id=uniqueId(copy.id);
+    products.push(copy);report.productsAdded++;
+    if(copy.needsPricing)report.needsPricing++;
+    if(copy.needsCost)report.needsCost++;
+  }
+  const archives=Array.isArray(old.sourceCSVArchives)?old.sourceCSVArchives.map(posClone):[];
+  const archive=posClone(plan.archive);
+  archive.result=posClone(report);archive.result.conflictRows=conflicts;
+  const archiveKey=a=>a&&a.source?`${a.source.fileName||""}|${a.source.fingerprint||""}`:"";
+  const existingArchive=archives.findIndex(a=>archiveKey(a)===archiveKey(archive));
+  if(existingArchive<0)archives.push(archive);
+  else if(conflicts.length){archives[existingArchive].result=archive.result;archives[existingArchive].lastRetriedAt=archive.source.importedAt;}
+  return {products,categories,sourceCSVArchives:archives,report,conflicts};
+}
+function openCSVImportPicker(){
+  const input=document.createElement("input");input.type="file";input.accept=".csv,text/csv";
+  input.onchange=()=>{const file=input.files&&input.files[0];if(file)readCSVImportFile(file);};input.click();
+}
+function readCSVImportFile(file){
+  if(!file)return;
+  if(file.size>10*1024*1024){toast("CSV terlalu besar (maksimal 10 MB). Data PWA tidak berubah.");return;}
+  const reader=new FileReader();reader.onerror=()=>toast("CSV tidak dapat dibaca. Data PWA tidak berubah.");
+  reader.onload=()=>{try{const plan=csvBuildPlan(String(reader.result||""),file.name);showCSVImportPreview(plan);}
+    catch(error){toast((error&&error.message?error.message:"CSV tidak dapat diproses.")+" Data PWA tidak berubah.");}};
+  reader.readAsText(file,"UTF-8");
+}
+function showCSVImportPreview(plan){
+  const s=plan.stats||{},meta=plan.metadata||{};
+  const modeDetails=`Saat ini di PWA ada ${posCount(products.length)} barang. CSV hanya menambah katalog; transaksi tidak diubah.`;
+  $("#modalRoot").innerHTML=`<div class="overlay"><div class="sheet" style="max-width:680px">
+    <div class="sheet-head"><div><h3>Pratinjau impor CSV katalog</h3><p>${posEscapeHtml(meta.fileName||"catalog.csv")} · ${posCount(s.rows)} baris</p></div><button class="icon-btn" data-close-modal aria-label="Tutup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="sheet-body">
+      <div class="info-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.01"/></svg><span>Belum ada perubahan. Mode Gabungkan tidak menimpa barang lama; baris yang konflik atau tidak valid dilaporkan dan disimpan dalam arsip impor lokal.</span></div>
+      <div class="detail-rows" style="margin:14px 2px">
+        <div class="detail-row"><span>Baris produk</span><b>${posCount(s.validRows)} valid · ${posCount(s.invalidRows)} tidak valid · ${posCount(s.duplicateRows)} duplikat di CSV</b></div>
+        <div class="detail-row"><span>Harga jual</span><b>${posCount(s.missingPrice)} kosong/nol · akan nonaktif sampai harga diisi</b></div>
+        <div class="detail-row"><span>Harga modal</span><b>${posCount(s.missingCost)} kosong · ditandai belum diisi</b></div>
+        <div class="detail-row"><span>Stok</span><b>${posCount(s.zeroStock)} baris bernilai 0 · stok kosong ${posCount(s.missingStock)}</b></div>
+        <div class="detail-row"><span>Kolom lain</span><b>${(plan.extraColumns||[]).map(posEscapeHtml).join(", ")||"Tidak ada"} · nilai mentah tetap disimpan</b></div>
+      </div>
+      ${(s.missingPrice||s.missingCost)?`<div class="info-note" style="margin-bottom:12px"><span>CSV ini belum menyediakan harga jual/modal untuk sebagian produk. Harga jual kosong akan menjadi Rp 0 dan produk tidak dapat dijual sampai harga diisi lalu status Aktif dijual diaktifkan. File sumber tidak diubah.</span></div>`:""}
+      <div class="hint" id="csvImportModeHelp">${modeDetails} Baris valid akan digabungkan saja.</div>
+    </div>
+    <div class="sheet-foot"><button class="btn" data-close-modal>Batal</button><button class="btn btn-primary" id="csvImportCommit" ${s.rows?"":"disabled"}>${plan.products.length?`Gabungkan ${posCount(plan.products.length)} produk`:"Simpan laporan CSV"}</button></div>
+  </div></div>`;
+  const button=document.getElementById("csvImportCommit");
+  if(button)button.onclick=()=>requirePin({title:"Impor CSV katalog",desc:"Tambahkan produk CSV tanpa menimpa produk atau nota yang sudah ada."},()=>commitCSVImport(plan));
+}
+function commitCSVImport(plan){
+  try{
+    const current={products:products.slice(),categories:categories.slice(),sourceCSVArchives:sourceCSVArchives.slice()};
+    const next=csvComposeImport(plan,current);
+    const keys=[NSKEY,CATS_KEY],old={};
+    keys.forEach(key=>{const value=localStorage.getItem(key);old[key]={exists:value!==null,value};});
+    const state=Object.assign({},nsCollect(),{products:next.products,sourceCSVArchives:next.sourceCSVArchives,at:Date.now()});
+    try{localStorage.setItem(CATS_KEY,JSON.stringify(next.categories));localStorage.setItem(NSKEY,nsEncodeState(state));}
+    catch(error){keys.forEach(key=>{try{if(old[key].exists)localStorage.setItem(key,old[key].value);else localStorage.removeItem(key);}catch(_){}});throw error;}
+    nsSetArr(products,next.products);sourceCSVArchives=next.sourceCSVArchives;categories=next.categories;nsDirty=false;
+    try{logActivity("impor",`Impor CSV katalog · ${next.report.productsAdded} barang ditambahkan`);}catch(_){}
+    try{nsSave();}catch(_){}
+    try{renderDashboard();renderInvoices();renderNewInvoice();renderProducts();renderCustomers();renderReports();renderKasirTiles();renderStorage();}catch(_){}
+    closeModal();showCSVImportResult(next,plan);
+  }catch(error){
+    const quota=error&&(error.name==="QuotaExceededError"||/quota|storage/i.test(String(error.message||"")));
+    toast(quota?"Ruang penyimpanan browser tidak cukup. Data sebelumnya tetap dipertahankan; tidak perlu menghapus data browser.":"Impor CSV gagal. Data sebelumnya tetap dipertahankan.");
+  }
+}
+function showCSVImportResult(next,plan){
+  const r=next.report;
+  $("#modalRoot").innerHTML=`<div class="overlay"><div class="sheet" style="max-width:620px">
+    <div class="sheet-head"><div><h3>Impor CSV selesai</h3><p>Katalog digabungkan; transaksi dan barang lama tidak ditimpa</p></div><button class="icon-btn" data-close-modal><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="sheet-body"><div class="detail-rows">
+      <div class="detail-row"><span>Produk baru</span><b>${posCount(r.productsAdded)}</b></div>
+      <div class="detail-row"><span>Baris duplikat</span><b>${posCount(r.duplicatesSkipped+r.productsReused)} dilewati tanpa mengubah barang lama</b></div>
+      <div class="detail-row"><span>Konflik barcode/SKU</span><b>${posCount(r.conflicts)} disimpan di laporan impor, tidak menimpa data</b></div>
+      <div class="detail-row"><span>Belum siap dijual</span><b>${posCount(r.needsPricing)} belum punya harga · ${posCount(r.needsCost)} belum punya modal</b></div>
+      <div class="detail-row"><span>Data CSV diarsipkan</span><b>${posCount(plan.stats.invalidRows)} baris tidak valid · ${posCount(plan.stats.duplicateRows)} duplikat sumber</b></div>
+    </div><div class="info-note" style="margin-top:14px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.01"/></svg><span>Data mentah tiap baris CSV disimpan pada metadata produk/arsip lokal dan ikut masuk ke backup PWA. Simpan file sumber asli juga.</span></div></div>
+    <div class="sheet-foot"><button class="btn btn-primary" data-close-modal>Selesai</button></div>
+  </div></div>`;
+}
+
 /* ---------------- export ---------------- */
 function downloadCSV(){
   const rows = [["No Nota","Tanggal","Pelanggan","Tipe","Item","Qty","Total","Metode","Status"]];
@@ -5705,7 +6552,7 @@ function nsSetArr(target, list){ if(Array.isArray(list)){ target.length = 0; for
 function nsCollect(){ const out = {}; try{ out.store = store; }catch(_){}
   try{ out.products = products; }catch(_){} try{ out.customers = customers; }catch(_){}
   try{ out.invoices = invoices; }catch(_){} try{ out.accounts = accounts; }catch(_){}
-  try{ out.prefs = prefs; }catch(_){} try{ out.security = security; }catch(_){} try{ out.salesmen = salesmen; }catch(_){}
+  try{ out.prefs = prefs; }catch(_){} try{ out.security = security; }catch(_){} try{ out.salesmen = salesmen; }catch(_){} try{ out.sourcePOSArchives = sourcePOSArchives; }catch(_){} try{ out.sourceCSVArchives = sourceCSVArchives; }catch(_){}
   try{ out.demoWiped = demoWiped; }catch(_){} try{ out.invSeq = invSeq; }catch(_){} return out; }
 function nsLoad(){ try{
   const stored = localStorage.getItem(NSKEY); if(!stored) return false;
@@ -5719,6 +6566,8 @@ function nsLoad(){ try{
   if(o.prefs && typeof o.prefs === "object"){ try{ Object.assign(prefs, o.prefs); if(o.prefs.backup && typeof o.prefs.backup === "object") Object.assign(prefs.backup, o.prefs.backup); }catch(_){} }
   if(o.security && typeof o.security === "object"){ try{ Object.assign(security, o.security); }catch(_){} }
   if(Array.isArray(o.salesmen)){ try{ nsSetArr(salesmen, o.salesmen); }catch(_){} }
+  if(Array.isArray(o.sourcePOSArchives)){ try{ nsSetArr(sourcePOSArchives, o.sourcePOSArchives); }catch(_){} }
+  if(Array.isArray(o.sourceCSVArchives)){ try{ nsSetArr(sourceCSVArchives, o.sourceCSVArchives); }catch(_){} }
   if(typeof o.demoWiped === "boolean"){ try{ demoWiped = o.demoWiped; }catch(_){} }
   try{ const s = Math.max((o.invSeq | 0) || 0, nsSeqMax());
     invSeq = (o.demoWiped === true) ? s : Math.max(s, invSeq); }catch(_){}
