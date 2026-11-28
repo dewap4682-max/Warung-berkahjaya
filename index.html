@@ -1218,6 +1218,18 @@ img[hidden]{display:none!important}
   body:has(.receipt-paper) .r-foot{font-size:7.5px!important;line-height:1.25!important}
   body:has(.receipt-paper) .r-qr{width:42px!important;height:42px!important}
 }
+
+/* Thermal printer/PWA: constrain the entire printed document, not only the receipt card. */
+@media print{
+  @page{margin:0}
+  html,body{width:48mm!important;min-width:48mm!important;max-width:48mm!important;margin:0!important;padding:0!important;overflow:visible!important}
+  body:has(.receipt-paper) .overlay{width:48mm!important;min-width:48mm!important;max-width:48mm!important;margin:0!important;padding:0!important;overflow:visible!important}
+  body:has(.receipt-paper) .sheet,body:has(.receipt-paper) .sheet-body,body:has(.receipt-paper) #rcPreview,body:has(.receipt-paper) .paper-roll{display:block!important;width:48mm!important;min-width:48mm!important;max-width:48mm!important;margin:0!important;padding:0!important;overflow:visible!important;box-sizing:border-box!important}
+  body:has(.receipt-paper) .receipt-paper{display:block!important;float:none!important;position:static!important;width:48mm!important;min-width:0!important;max-width:48mm!important;margin:0!important;padding:1.5mm!important;box-sizing:border-box!important;overflow:visible!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+  body:has(.receipt-paper) .receipt-paper *{box-sizing:border-box!important;min-width:0!important;max-width:100%!important}
+  body:has(.receipt-paper) .receipt-paper table{table-layout:fixed!important;width:100%!important}
+  body:has(.receipt-paper) .receipt-paper th,body:has(.receipt-paper) .receipt-paper td,body:has(.receipt-paper) .receipt-paper b,body:has(.receipt-paper) .receipt-paper span{overflow-wrap:anywhere!important;word-break:normal!important}
+}
 </style>
 <script src="./lz-string.min.js"></script>
 </head>
@@ -5126,7 +5138,7 @@ function kasirProcessPayment(){
         <button class="btn" data-close-modal id="okNew">Transaksi Baru</button>
         <button class="btn btn-primary" id="okPrint" style="flex:1">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px"><path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8" rx="1"/></svg>
-          Cetak Struk
+          Pilih Gambar / Cetak / PDF
         </button>
       </div>
     </div>
