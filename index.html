@@ -2242,7 +2242,7 @@ img[hidden]{display:none!important}
                 </div>
                 <div class="info-note" style="margin-top:12px">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.01"/></svg>
-                  <span>Data tersimpan lokal di browser ini. Unduh cadangan JSON secara berkala dan simpan file di tempat aman. Pemulihan akan mengganti data aplikasi Warung Berkah Jaya pada perangkat ini saja.</span>
+                  <span>Data tersimpan lokal di browser ini. Cadangan JSON mencakup seluruh data usaha dan foto produk. Unduh secara berkala dan simpan file di tempat aman. Pemulihan akan mengganti data aplikasi Warung Berkah Jaya pada perangkat ini saja.</span>
                 </div>
                 <div class="storage-history" style="margin-top:16px">
                   <div style="font-size:11px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;color:var(--muted);margin-bottom:8px">Petunjuk cadangan lokal</div>
@@ -5971,7 +5971,7 @@ function openAddAccount(){
   };
 }
 
-function backupState(){
+async function backupState(){
   try{ if(typeof nsSave === "function") nsSave(); }catch(_){}
   const localSettings = {};
   try{
@@ -5980,18 +5980,30 @@ function backupState(){
       if(k && k.startsWith("wbj-notaku-") && k !== NSKEY) localSettings[k] = localStorage.getItem(k);
     }
   }catch(_){}
+  const appState = nsCollect(); // produk sudah tanpa data: URI; imgKey tersimpan
+  /* ikutkan foto: tanam ulang dari IndexedDB supaya cadangan JSON lengkap seperti dulu */
+  try{
+    if(appState && Array.isArray(appState.products) && typeof imgGet === "function"){
+      await Promise.all(appState.products.map(async (p) => {
+        if(p && p.imgKey && !p.img){
+          try{ const u = await imgGet(p.imgKey); if(u) p.img = u; }catch(_){}
+        }
+      }));
+    }
+  }catch(_){}
   return {
     format:"warung-berkah-jaya-notaku-backup",
     version:1,
     storeId:"warung-berkah-jaya",
     exportedAt:new Date().toISOString(),
-    appState:nsCollect(),
+    photosEmbedded:true,
+    appState,
     localSettings
   };
 }
-function downloadLocalBackup(silent=false){
+async function downloadLocalBackup(silent=false){
   try{
-    const data = JSON.stringify(backupState());
+    const data = JSON.stringify(await backupState());
     const blob = new Blob([data], {type:"application/json"});
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -6045,6 +6057,7 @@ function restoreLocalBackup(file){
         try{ for(let i=localStorage.length-1;i>=0;i--){ const k=localStorage.key(i); if(k && k.startsWith(prefix)) localStorage.removeItem(k); } Object.keys(old).forEach(k=>localStorage.setItem(k,old[k])); }catch(_){}
         throw err;
       }
+      skipUnloadSave = true; // localStorage sudah berisi hasil restore; jangan ditimpa save dari state lama di memori
       toast("Cadangan berhasil dipulihkan. Membuka ulang aplikasi…");
       setTimeout(()=>location.reload(), 650);
     }catch(e){
@@ -6564,11 +6577,11 @@ function showPOSImportPreview(plan){
     requirePin({title:"Konfirmasi impor backup POS",desc:mode==="replace"?"Penggantian katalog dan nota memerlukan konfirmasi PIN.":"Memasukkan backup Warung POS memerlukan konfirmasi PIN."},proceed);
   };
 }
-function commitPOSImport(plan,mode){
+async function commitPOSImport(plan,mode){
   if(mode==="replace"){
     const message=`Ganti katalog, kategori, dan nota PWA saat ini?\n\nBarang sekarang: ${products.length}\nNota sekarang: ${invoices.length}\nBarang dari backup: ${plan.stats.mappedProducts}\nPenjualan selesai dari backup: ${plan.stats.mappedSales}\n\nField profil toko yang didukung juga diperbarui. Pelanggan, rekening, PIN, log, dan arsip impor lama PWA dipertahankan. Cadangan PWA akan diunduh sebelum perubahan.`;
     if(!window.confirm(message)) return;
-    if(!downloadLocalBackup(true)){toast("Cadangan PWA tidak berhasil dibuat; penggantian dibatalkan.");return;}
+    if(!(await downloadLocalBackup(true))){toast("Cadangan PWA tidak berhasil dibuat; penggantian dibatalkan.");return;}
   }
   try{
     const current={
@@ -6990,8 +7003,9 @@ nsLoad();
 document.addEventListener("click", nsMark, true);
 document.addEventListener("input", nsMark, true);
 document.addEventListener("change", nsMark, true);
-window.addEventListener("pagehide", function(){ try{ nsSave(); }catch(_){} });
-window.addEventListener("beforeunload", function(){ try{ nsSave(); }catch(_){} });
+let skipUnloadSave = false; // true saat restore cadangan: jangan timpa localStorage dengan state lama di memori
+window.addEventListener("pagehide", function(){ if(skipUnloadSave) return; try{ nsSave(); }catch(_){} });
+window.addEventListener("beforeunload", function(){ if(skipUnloadSave) return; try{ nsSave(); }catch(_){} });
 setInterval(function(){ if(nsDirty){ nsDirty = false; try{ nsSave(); }catch(_){} } }, 2000);
 try{ const _nsRni = renderNewInvoice;
   renderNewInvoice = function(){ try{ nsSeqFix(); }catch(_){} return _nsRni.apply(null, arguments); }; }catch(_){}
