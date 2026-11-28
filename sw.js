@@ -5,7 +5,7 @@
      lalu cache diperbarui di latar belakang. Sebelumnya network-first = pengguna menunggu jaringan lambat.
    - Aset statis (ikon, lz-string, manifest) cache-first.
    - Hanya GET http(s) satu origin yang ditangani; request eksternal (WA, API pihak ketiga) tidak disentuh. */
-const CACHE = 'wbj-pwa-shell-v5';
+const CACHE = 'wbj-pwa-shell-v6';
 const SHELL = [
   './',
   './manifest.webmanifest',
