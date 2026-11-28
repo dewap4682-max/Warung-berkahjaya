@@ -1757,6 +1757,8 @@ img[hidden]{display:none!important}
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M20 8V6a2 2 0 0 0-2-2h-2M4 16v2a2 2 0 0 0 2 2h2M20 16v2a2 2 0 0 1-2 2h-2"/><path d="M8 12h8"/></svg>
             Scan
           </button>
+          <button class="btn btn-soft" id="importProductsCsvBtn" type="button">Impor CSV Produk</button>
+          <input id="importProductsCsvFile" type="file" accept=".csv,text/csv" hidden>
           <button class="btn btn-primary" id="addProductBtn">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
             Tambah Barang
@@ -3377,6 +3379,7 @@ $("#saveInvoice").addEventListener("click", ()=>{
   });
   invoices.push(inv);
   logActivity("nota", `Nota ${inv.id} dibuat · ${fmt(invTotal(inv))}`);
+  try{ if(typeof nsSave === "function") nsSave(); }catch(_){}
   cart = [];
   $("#discInput").value = 0;
   $("#taxToggle").checked = false;
@@ -3538,6 +3541,29 @@ $$("#stockChips .chip").forEach(b => b.addEventListener("click", ()=>{
   renderStockTable();
 }));
 $("#addProductBtn").addEventListener("click", openAddProduct);
+// Impor CSV produk/stok; mendukung template barcode rokok.
+const csvBtn=$("#importProductsCsvBtn"),csvFile=$("#importProductsCsvFile");
+if(csvBtn&&csvFile){
+ csvBtn.addEventListener("click",()=>csvFile.click());
+ csvFile.addEventListener("change",async()=>{
+  const file=csvFile.files&&csvFile.files[0];if(!file)return;
+  try{
+   const text=(await file.text()).replace(/^\uFEFF/,"");const first=text.split(/\r?\n/)[0]||"";
+   const delim=(first.match(/;/g)||[]).length>(first.match(/,/g)||[]).length?";":",";
+   const parseLine=line=>{const out=[];let v="",q=false;for(let i=0;i<line.length;i++){const c=line[i];if(c==='"'&&q&&line[i+1]==='"'){v+='"';i++;}else if(c==='"')q=!q;else if(c===delim&&!q){out.push(v);v="";}else v+=c;}out.push(v);return out;};
+   const lines=text.split(/\r?\n/).filter(x=>x.trim());if(lines.length<2)throw Error("CSV kosong atau hanya berisi header.");
+   const h=parseLine(lines.shift()).map(x=>x.trim().toLowerCase().replace(/\s+/g,"_"));const ix=(...keys)=>h.findIndex(x=>keys.includes(x));
+   const val=(row,...keys)=>{const i=ix(...keys);return i<0?"":String(row[i]??"").trim();};
+   if(ix("nama","name","nama_barang","produk","product")<0)throw Error("Kolom nama wajib tidak ditemukan (nama/name).");
+   const number=(v,fb=0)=>{if(v==="")return fb;let x=String(v).trim().replace(/rp/ig,"").replace(/\s/g,"");if(x.includes(","))x=x.replace(/\./g,"").replace(",",".");else if((x.match(/\./g)||[]).length>1)x=x.replace(/\./g,"");const n=Number(x.replace(/[^\d.-]/g,""));return Number.isFinite(n)?n:fb;};
+   const rows=[];for(const line of lines){const a=parseLine(line),name=val(a,"nama","name","nama_barang","produk","product");if(!name)continue;const barcode=val(a,"barcode","ean","ean13"),sku=val(a,"sku","kode","kode_barang"),cat=val(a,"kategori","category")||"Rokok",unit=val(a,"satuan","unit")||"pcs",old=products.find(p=>(barcode&&p.barcode===barcode)||(sku&&p.sku===sku));rows.push({old,name,barcode,sku,cat,unit,price:number(val(a,"harga","harga_jual","price"),old?.price||0),cost:number(val(a,"modal","harga_modal","cost"),old?.cost||0),stock:number(val(a,"stok_fisik","stok","stock"),old?.stock||0),minStock:number(val(a,"stok_minimum","min_stock","minstock"),old?.minStock??8)});}
+   if(!rows.length)throw Error("Tidak ada baris produk yang memiliki nama.");
+   if(!confirm(`Impor ${rows.length} baris? Barcode/SKU cocok akan memperbarui produk; harga dan stok dari CSV diterapkan. Buat cadangan terlebih dahulu.`))return;
+   let added=0,updated=0;for(const r of rows){if(!categories.some(c=>c.toLowerCase()===r.cat.toLowerCase()))addCategory(r.cat);if(r.old){Object.assign(r.old,{name:r.name,barcode:r.barcode||r.old.barcode||null,sku:r.sku||r.old.sku,cat:r.cat,unit:r.unit,price:r.price,cost:r.cost,stock:r.stock,minStock:r.minStock});updated++;}else{products.push({id:"p"+(products.length+1+Math.floor(Math.random()*1000)),name:r.name,barcode:r.barcode||null,sku:r.sku||"",cat:r.cat,unit:r.unit,price:r.price,cost:r.cost,stock:r.stock,minStock:r.minStock,img:null});added++;}}
+   renderProducts();renderDashboard();if(typeof nsSave==="function")nsSave();toast(`Impor selesai: ${added} barang baru, ${updated} diperbarui.`);
+  }catch(e){toast("Impor CSV gagal: "+(e.message||e));}finally{csvFile.value="";}
+ });
+}
 document.addEventListener("click", e => {
   const rs = e.target.closest("[data-restock]");
   if(rs){ e.stopPropagation(); openRestockModal(rs.dataset.restock); return; }
