@@ -2436,20 +2436,25 @@ function prodAvatar(p, i, cls){
   if(p && p.img) return `<span class="${cls} has-photo" style="${tints(i)}"><img src="${escAttr(p.img)}" alt="${escAttr(p.name||"Barang")}" loading="lazy"></span>`;
   return `<span class="${cls}" style="${tints(i)}">${escAttr(String((p&&p.unit)||"pcs").slice(0,2).toUpperCase())}</span>`;
 }
-/* kecilkan foto unggahan -> JPEG maks 320px */
+/* kecilkan foto unggahan -> WebP maks 144px (hemat >90% dibanding foto asli) */
 function downscaleImage(file, cb){
-  if(!file || !file.type || !file.type.startsWith("image/")){ toast("Pilih berkas gambar (JPG/PNG)"); return; }
-  if(file.size > 1.5*1024*1024){ toast("Ukuran gambar maksimal 1,5 MB"); return; }
+  if(!file || !file.type || !file.type.startsWith("image/")){ toast("Pilih berkas gambar (JPG/PNG/WebP)"); return; }
+  if(file.size > 8*1024*1024){ toast("Ukuran foto maksimal 8 MB"); return; }
   const r = new FileReader();
   r.onload = e => {
     const img = new Image();
     img.onload = () => {
-      const maxPx = 320, nw = img.naturalWidth||maxPx, nh = img.naturalHeight||maxPx;
+      const maxPx = 144, nw = img.naturalWidth||maxPx, nh = img.naturalHeight||maxPx;
       const k = Math.min(1, maxPx/Math.max(nw, nh));
       const w = Math.max(1, Math.round(nw*k)), h = Math.max(1, Math.round(nh*k));
       const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
       cv.getContext("2d").drawImage(img, 0, 0, w, h);
-      cb(cv.toDataURL("image/jpeg", 0.85));
+      let out = "";
+      try{ out = cv.toDataURL("image/webp", 0.62); }catch(_){}
+      if(!out || out.slice(0,15) !== "data:image/webp"){
+        try{ out = cv.toDataURL("image/jpeg", 0.72); }catch(_){ out = cv.toDataURL("image/jpeg", 0.72); }
+      }
+      cb(out);
     };
     img.onerror = () => toast("Gambar tidak bisa dibaca");
     img.src = e.target.result;
@@ -2458,6 +2463,55 @@ function downscaleImage(file, cb){
   r.readAsDataURL(file);
 }
 /* picker foto pada form Tambah/Edit Barang */
+/* ===== foto barang disimpan di IndexedDB (kapasitas jauh lebih besar dari localStorage ~5MB) ===== */
+let imgDBPromise = null;
+function imgDB(){
+  if(imgDBPromise) return imgDBPromise;
+  imgDBPromise = new Promise((resolve, reject) => {
+    if(!window.indexedDB){ reject(new Error("IndexedDB tidak tersedia")); return; }
+    const req = indexedDB.open("wbj-images", 1);
+    req.onupgradeneeded = () => { try{ req.result.createObjectStore("images", { keyPath: "key" }); }catch(_){} };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error || new Error("IndexedDB gagal dibuka"));
+  });
+  imgDBPromise.catch(() => { imgDBPromise = null; });
+  return imgDBPromise;
+}
+function imgPut(key, dataUrl){
+  return imgDB().then(db => new Promise((resolve, reject) => {
+    const tx = db.transaction("images", "readwrite");
+    tx.objectStore("images").put({ key, dataUrl, at: Date.now() });
+    tx.oncomplete = () => resolve(true);
+    tx.onerror = () => reject(tx.error);
+  }));
+}
+function imgGet(key){
+  return imgDB().then(db => new Promise((resolve, reject) => {
+    const tx = db.transaction("images", "readonly");
+    const rq = tx.objectStore("images").get(key);
+    rq.onsuccess = () => resolve(rq.result && rq.result.dataUrl ? rq.result.dataUrl : null);
+    rq.onerror = () => reject(rq.error);
+  }));
+}
+function imgDel(key){
+  if(!key) return;
+  imgDB().then(db => { try{ const tx = db.transaction("images", "readwrite"); tx.objectStore("images").delete(key); }catch(_){} }).catch(() => {});
+}
+function imgPrune(used){
+  imgDB().then(db => new Promise(resolve => {
+    const tx = db.transaction("images", "readwrite");
+    const store = tx.objectStore("images");
+    const rq = store.openCursor();
+    rq.onsuccess = () => {
+      const cur = rq.result;
+      if(!cur){ resolve(true); return; }
+      if(!used.has(cur.key)){ try{ store.delete(cur.key); }catch(_){} }
+      cur.continue();
+    };
+    rq.onerror = () => resolve(false);
+  })).catch(() => {});
+}
+const IMG_ID_PREFIX = "img-";
 function bindPhotoField(prefix, initial, placeholder, onChange){
   const pick = $("#"+prefix+"PhotoPick"), clear = $("#"+prefix+"PhotoClear");
   const img = $("#"+prefix+"PhotoImg"), ini = $("#"+prefix+"PhotoIni");
@@ -4787,6 +4841,7 @@ function openEditProduct(id){
   $("#epDelete").onclick = () => {
     if(!confirm(`Hapus “${p.name}” dari daftar barang?\nTindakan ini tidak bisa dibatalkan.`)) return;
     const idx = products.indexOf(p);
+    if(p && p.imgKey) imgDel(p.imgKey);
     if(idx >= 0) products.splice(idx,1);
     closeModal();
     renderProducts(); renderDashboard();
@@ -6861,7 +6916,21 @@ function nsDecodeState(value){
 }
 function nsSetArr(target, list){ if(Array.isArray(list)){ target.length = 0; for(let q=0;q<list.length;q++) target.push(list[q]); } }
 function nsCollect(){ const out = {}; try{ out.store = store; }catch(_){}
-  try{ out.products = products; }catch(_){} try{ out.customers = customers; }catch(_){}
+  try{
+    const usedKeys = new Set();
+    out.products = products.map(p => {
+      if(!p) return p;
+      if(p.img && typeof p.img === "string" && p.img.startsWith("data:")){
+        if(!p.imgKey) p.imgKey = IMG_ID_PREFIX + (p.id || Math.random().toString(36).slice(2, 10));
+        imgPut(p.imgKey, p.img).catch(() => { try{ nsWarn = true; nsStamp("\u26a0 Ruang foto hampir penuh \u2014 unduh cadangan JSON di Pengaturan > Penyimpanan"); }catch(_){} });
+      }
+      if(!p.img && !p.imgKey) return p;
+      const q = {}; for(const k in p){ if(k !== "img") q[k] = p[k]; }
+      if(q.imgKey) usedKeys.add(q.imgKey);
+      return q;
+    });
+    try{ imgPrune(usedKeys); }catch(_){}
+  }catch(_){} try{ out.customers = customers; }catch(_){}
   try{ out.invoices = invoices; }catch(_){} try{ out.accounts = accounts; }catch(_){}
   try{ out.prefs = prefs; }catch(_){} try{ out.security = security; }catch(_){} try{ out.salesmen = salesmen; }catch(_){} try{ out.sourcePOSArchives = sourcePOSArchives; }catch(_){} try{ out.sourceCSVArchives = sourceCSVArchives; }catch(_){}
   try{ out.demoWiped = demoWiped; }catch(_){} try{ out.invSeq = invSeq; }catch(_){} return out; }
@@ -6871,6 +6940,17 @@ function nsLoad(){ try{
   const o = JSON.parse(raw); if(!o || typeof o !== "object") return false;
   if(o.store && typeof o.store === "object"){ try{ Object.assign(store, o.store); }catch(_){} }
   if(Array.isArray(o.products)){ try{ nsSetArr(products, o.products); }catch(_){} }
+  /* foto: dipulihkan dari IndexedDB; foto lama yang tertanam di state dimigrasi */
+  try{
+    const embedded = products.filter(p => p && p.img && typeof p.img === "string" && p.img.startsWith("data:"));
+    embedded.forEach(p => { if(!p.imgKey) p.imgKey = IMG_ID_PREFIX + (p.id || Math.random().toString(36).slice(2,10)); imgPut(p.imgKey, p.img).catch(() => {}); });
+    const pending = products.filter(p => p && p.imgKey && !p.img);
+    if(pending.length || embedded.length){
+      Promise.all(pending.map(p => imgGet(p.imgKey).then(u => { if(u) p.img = u; }).catch(() => {})))
+        .then(() => { try{ renderProducts(); renderKasir(); renderDashboard(); }catch(_){} });
+      if(embedded.length){ try{ nsSave(); }catch(_){} }
+    }
+  }catch(_){}
   if(Array.isArray(o.customers)){ try{ nsSetArr(customers, o.customers); }catch(_){} }
   if(Array.isArray(o.invoices)){ try{ nsSetArr(invoices, o.invoices); }catch(_){} }
   if(Array.isArray(o.accounts)){ try{ nsSetArr(accounts, o.accounts); }catch(_){} }
@@ -7083,5 +7163,5 @@ go("dashboard");
   if(/^https?:$/.test(location.protocol) && 'serviceWorker' in navigator){ navigator.serviceWorker.register('./sw.js').catch(function(){}); }
 })();</script>
 
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a61c1d2c9e6c3e2c',t:'MTc5NTg5NzY1Mw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a61c1d2c9e6c3e2c',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a61c2f050e49fd28',t:'MTc5NTg5ODM4NA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a61c2f050e49fd28',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
