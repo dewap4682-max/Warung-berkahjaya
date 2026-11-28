@@ -5105,34 +5105,13 @@ function kasirProcessPayment(){
   });
   invoices.push(inv);
   logActivity("nota", `Nota ${inv.id} (kasir·${kasirMethod}) · ${fmt(t.total)}`);
-  const changeFinal = isTunai ? cashFinal - t.total : 0;
+  // Simpan nota sebelum membersihkan keranjang dan menampilkan pilihan struk.
+  try{ if(typeof nsSave === "function") nsSave(); }catch(err){ console.error("Gagal menyimpan nota kasir", err); }
   kasirReset();
   renderDashboard();
-  /* modal sukses */
-  $("#modalRoot").innerHTML = `<div class="overlay">
-    <div class="sheet" style="max-width:420px">
-      <div class="sheet-body" style="padding:26px 22px 20px">
-        <div class="ok-burst"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5l5 5L19.5 6.5"/></svg></div>
-        <h3 style="text-align:center;font-size:17px;font-weight:850;margin:0 0 2px">${isKredit ? "Tercatat sebagai Hutang" : "Pembayaran Berhasil"}</h3>
-        <p style="text-align:center;font-size:11.5px;color:var(--muted);margin:0 0 14px">${inv.id} · ${longDate(TODAY)}</p>
-        <div class="ok-total">${fmt(t.total)}</div>
-        <div class="ok-lines">
-          <div><span>Metode</span><b>${kasirMethod}</b></div>
-          ${isTunai ? `<div><span>Uang diterima</span><b>${fmt(cashFinal)}</b></div><div><span>Kembalian</span><b style="color:var(--ok)">${fmt(changeFinal)}</b></div>` : ""}
-          <div><span>Jumlah item</span><b>${sumBy(items, r=>r.qty)} pcs</b></div>
-        </div>
-      </div>
-      <div class="sheet-foot">
-        <button class="btn" data-close-modal id="okNew">Transaksi Baru</button>
-        <button class="btn btn-primary" id="okPrint" style="flex:1">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px"><path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8" rx="1"/></svg>
-          Pilih Gambar / Cetak / PDF
-        </button>
-      </div>
-    </div>
-  </div>`;
-  $("#okPrint").onclick = () => { closeModal(); setTimeout(()=> openReceipt(inv.id), 120); };
-  $("#okNew").onclick = () => { closeModal(); };
+  // Langsung buka dialog nota setelah bayar: Gambar, PDF, Chat WA, atau Cetak.
+  openReceipt(inv.id);
+  toast(isKredit ? "Nota hutang " + inv.id + " tersimpan" : "Pembayaran " + inv.id + " berhasil");
 }
 
 /* event delegation untuk item kasir */
@@ -6753,22 +6732,7 @@ go("dashboard");
     .dlg-brand{font:800 10.5px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;letter-spacing:2px;text-transform:uppercase;color:#fbbf24;margin-top:12px}
     @keyframes dlShake{10%,90%{transform:translateX(-2px)}20%,80%{transform:translateX(3px)}30%,50%,70%{transform:translateX(-5px)}40%,60%{transform:translateX(5px)}}
     #dlGate.shake .dlg-card{animation:dlShake .5s ease}
-  
-/* PWA printer fix v3: bound document/print viewport to 58mm thermal width. */
-@media print{
- @page{margin:0}
- html,html body{width:58mm!important;min-width:58mm!important;max-width:58mm!important;margin:0!important;padding:0!important;overflow:visible!important}
- body:has(.receipt-paper) .overlay,body:has(.receipt-paper) .sheet,body:has(.receipt-paper) .sheet-body,body:has(.receipt-paper) #rcPreview,body:has(.receipt-paper) .paper-roll{display:block!important;position:static!important;float:none!important;width:58mm!important;min-width:58mm!important;max-width:58mm!important;margin:0!important;padding:0!important;overflow:visible!important;box-sizing:border-box!important}
- body:has(.receipt-paper) .receipt-paper{display:block!important;position:static!important;width:48mm!important;min-width:48mm!important;max-width:48mm!important;margin:0 auto!important;padding:1.5mm!important;box-sizing:border-box!important;overflow:visible!important;border:0!important;border-radius:0!important;box-shadow:none!important;font-size:8.5px!important;line-height:1.25!important}
- body:has(.receipt-paper) .receipt-paper *{box-sizing:border-box!important;min-width:0!important;max-width:100%!important}
- body:has(.receipt-paper) .receipt-paper table{width:100%!important;table-layout:fixed!important}
- body:has(.receipt-paper) .receipt-paper td,body:has(.receipt-paper) .receipt-paper th,body:has(.receipt-paper) .receipt-paper b,body:has(.receipt-paper) .receipt-paper span{white-space:normal!important;overflow-wrap:anywhere!important}
- body:has(.receipt-paper) .receipt-paper .r-meta{display:flex!important;gap:2px!important}
- body:has(.receipt-paper) .receipt-paper .r-meta span{flex:0 0 34%!important}
- body:has(.receipt-paper) .receipt-paper .r-meta b{flex:1 1 66%!important;text-align:right!important}
- body:has(.receipt-paper) .receipt-paper .r-tot{display:flex!important;justify-content:space-between!important;gap:2px!important}
-}
-</style>
+  </style>
   <span class="dl-dot"></span><span id="dlPillText">Mode Demo</span><button type="button" id="dlPillBtn">Aktivasi</button>
 </div>
 <div id="dlGate" hidden role="dialog" aria-modal="true" aria-label="Aktivasi Notaku POS">
