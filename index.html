@@ -1241,6 +1241,56 @@ img[hidden]{display:none!important}
   body:has(.receipt-paper) .r-foot{font-size:7.5px!important;line-height:1.25!important}
   body:has(.receipt-paper) .r-qr{width:42px!important;height:42px!important}
 }
+
+/* ===== Cetak thermal: pekatkan tinta (hampir semua elemen struk dipaksa hitam, tebal, high-contrast).
+   Gray tipis (#4b5563/#6b7280/#9ca3af) & garis pudar sering hilang di thermal head/panas. ===== */
+@media print{
+  body.print-nota .receipt-paper, body:has(.receipt-paper) .receipt-paper,
+  body.print-nota .receipt-paper *, body:has(.receipt-paper) .receipt-paper *{
+    -webkit-print-color-adjust:exact!important;
+    print-color-adjust:exact!important;
+    color-adjust:exact!important;
+    text-shadow:none!important;
+  }
+  body.print-nota .receipt-paper, body:has(.receipt-paper) .receipt-paper{
+    color:#000!important;
+    background:#fff!important;
+    filter:contrast(1.15);
+  }
+  body.print-nota .receipt-paper h4, body:has(.receipt-paper) .receipt-paper h4{color:#000!important;font-weight:900!important;letter-spacing:0!important}
+  body.print-nota .receipt-paper .r-addr, body:has(.receipt-paper) .receipt-paper .r-addr{color:#000!important;font-weight:700!important}
+  body.print-nota .receipt-paper .r-meta, body:has(.receipt-paper) .receipt-paper .r-meta{color:#000!important;font-weight:700!important;font-size:7.6px!important}
+  body:has(.receipt-paper.r-w80) .receipt-paper .r-meta, body.print-nota .receipt-paper.r-w80 .r-meta{font-size:8.6px!important}
+  body.print-nota .receipt-paper .r-meta b, body:has(.receipt-paper) .receipt-paper .r-meta b{color:#000!important;font-weight:800!important}
+  body.print-nota .receipt-paper .r-items, body:has(.receipt-paper) .receipt-paper .r-items{color:#000!important;font-size:7.8px!important}
+  body:has(.receipt-paper.r-w80) .receipt-paper .r-items, body.print-nota .receipt-paper.r-w80 .r-items{font-size:8.8px!important}
+  body.print-nota .receipt-paper .r-items th, body:has(.receipt-paper) .receipt-paper .r-items th{
+    color:#000!important;font-weight:900!important;text-transform:none!important;letter-spacing:0!important;
+    border-bottom:1.4px solid #000!important;padding-bottom:3px!important
+  }
+  body.print-nota .receipt-paper .r-items td, body:has(.receipt-paper) .receipt-paper .r-items td{
+    color:#000!important;font-weight:700!important;border-bottom:1px dotted #222!important;padding:3px 0!important
+  }
+  body.print-nota .receipt-paper .r-items td small, body:has(.receipt-paper) .receipt-paper .r-items td small{color:#000!important;font-weight:600!important;font-size:6.6px!important}
+  body:has(.receipt-paper.r-w80) .receipt-paper .r-items td small, body.print-nota .receipt-paper.r-w80 .r-items td small{font-size:7.4px!important}
+  body.print-nota .receipt-paper .r-dash, body:has(.receipt-paper) .receipt-paper .r-dash{border-top:1.6px dashed #000!important;margin:9px 0!important}
+  body.print-nota .receipt-paper .r-tot, body:has(.receipt-paper) .receipt-paper .r-tot{color:#000!important;font-weight:700!important;font-size:8.1px!important}
+  body:has(.receipt-paper.r-w80) .receipt-paper .r-tot, body.print-nota .receipt-paper.r-w80 .r-tot{font-size:9px!important}
+  body.print-nota .receipt-paper .r-tot.grand, body:has(.receipt-paper) .receipt-paper .r-tot.grand{color:#000!important;font-weight:900!important;border-top:2px solid #000!important}
+  body.print-nota .receipt-paper .method-tag, body:has(.receipt-paper) .receipt-paper .method-tag{border:1.6px solid #000!important;color:#000!important;font-weight:900!important}
+  body.print-nota .receipt-paper .r-foot, body.print-nota .receipt-paper .r-footnote, body:has(.receipt-paper) .receipt-paper .r-foot, body:has(.receipt-paper) .receipt-paper .r-footnote{color:#000!important;font-weight:700!important}
+  body.print-nota .receipt-paper .r-sign, body:has(.receipt-paper) .receipt-paper .r-sign{color:#000!important}
+  body.print-nota .receipt-paper .r-sign div, body:has(.receipt-paper) .receipt-paper .r-sign div{color:#000!important;font-weight:600!important}
+  body.print-nota .receipt-paper .r-sign div b, body:has(.receipt-paper) .receipt-paper .r-sign div b{color:#000!important;border-top:1.4px solid #000!important;font-weight:800!important}
+  body.print-nota .receipt-paper .lunas-rows div, body:has(.receipt-paper) .receipt-paper .lunas-rows div{color:#000!important;font-weight:700!important}
+  body.print-nota .receipt-paper .lunas-rows b, body:has(.receipt-paper) .receipt-paper .lunas-rows b{color:#000!important;font-weight:900!important}
+  body.print-nota .receipt-paper .stamp, body:has(.receipt-paper) .receipt-paper .stamp{color:#000!important;border-color:#000!important}
+  body.print-nota .receipt-paper .acc-note, body:has(.receipt-paper) .receipt-paper .acc-note{color:#000!important;font-weight:700!important;border:1px solid #000!important;padding:4px 6px!important;border-radius:4px!important}
+  body.print-nota .receipt-paper svg, body:has(.receipt-paper) .receipt-paper svg{filter:grayscale(1) contrast(1.65)!important;color:#000!important;stroke:#000!important}
+  body.print-nota .receipt-paper .r-barcode, body:has(.receipt-paper) .receipt-paper .r-barcode{filter:grayscale(1) contrast(1.8)!important}
+  body.print-nota .receipt-paper img, body:has(.receipt-paper) .receipt-paper img, body.print-nota .receipt-paper .r-qr, body:has(.receipt-paper) .receipt-paper .r-qr{filter:grayscale(1) contrast(1.5)!important}
+}
+
 /* ===== Window Controls Overlay (PWA terpasang di Windows): title bar = topbar aplikasi ===== */
 @media (display-mode: window-controls-overlay){
   .topbar{
