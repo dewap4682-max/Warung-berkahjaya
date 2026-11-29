@@ -1083,6 +1083,7 @@ img[hidden]{display:none!important}
 }
 
 /* daftar barang versi ponsel (kartu) */
+.stock-more-row td{padding:12px!important}.load-more-stok{margin:10px 0 2px}
 .stock-cards{display:none;flex-direction:column;gap:9px}
 .sc-item{background:var(--surface);border:1px solid var(--line);border-radius:15px;padding:12px 13px;display:flex;gap:11px;align-items:flex-start}
 .sc-item .mini-ico{width:36px;height:36px;border-radius:11px;font-size:11px;flex:none;display:grid;place-items:center;font-weight:800}
@@ -3583,7 +3584,7 @@ $("#saveInvoice").addEventListener("click", ()=>{
 });
 
 /* ---------------- products ---------------- */
-let stockMode = "all", stockQuery = "", stockCat = "all";
+let stockMode = "all", stockQuery = "", stockCat = "all", stockLimit = 80;
 function renderProducts(){
   renderStockTable();
   renderCatStrip();
@@ -3593,15 +3594,18 @@ function renderCatStrip(){
   const wrap = $("#catStrip");
   if(!wrap) return;
   const list = activeCats();
+  const catCounts = Object.create(null);
+  for(let i=0;i<products.length;i++){ const c = String(products[i]?.cat || "Lainnya"); catCounts[c] = (catCounts[c] || 0) + 1; }
   wrap.innerHTML = `<button class="chip ${stockCat==="all"?"active":""}" data-cat="all">Semua</button>` +
     list.map(c => {
-      const n = products.filter(p=>p.cat===c).length;
-      return `<button class="chip ${stockCat===c?"active":""}" data-cat="${c.replace(/"/g,"&quot;")}">${c} <span style="opacity:.5;font-weight:700">${n}</span></button>`;
+      const n = catCounts[String(c)] || 0;
+      const safe = escAttr(c);
+      return `<button class="chip ${stockCat===c?"active":""}" data-cat="${safe}">${safe} <span style="opacity:.5;font-weight:700">${n}</span></button>`;
     }).join("") +
     `<button class="chip chip-add" data-cat-manage="1">+ Kategori</button>`;
   $$("#catStrip .chip").forEach(b => b.addEventListener("click", ()=>{
     if(b.dataset.catManage){ openCategories(); return; }
-    stockCat = b.dataset.cat;
+    stockCat = b.dataset.cat; stockLimit = 80;
     renderProducts();
   }));
 }
@@ -3610,8 +3614,7 @@ function openCategories(){
   const list = catList();
   $("#modalRoot").innerHTML = `<div class="overlay">
     <div class="sheet" style="max-width:440px">
-      <div class="sheet-head">
-        <div><h3>Kategori Barang</h3><p>Tambah kategori sesuai kebutuhan warung</p></div>
+      <div class="sheet-head"><div><h3>Kategori Barang</h3><p>Tambah kategori sesuai kebutuhan warung</p></div>
         <button class="icon-btn" data-close-modal><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
       </div>
       <div class="sheet-body">
@@ -3667,66 +3670,95 @@ function renderStockTable(){
   let list = products.slice();
   if(stockMode === "low") list = list.filter(p=>p.stock<=lowAt(p));
   if(stockCat !== "all") list = list.filter(p=>p.cat===stockCat);
-  if(stockQuery) list = list.filter(p=>p.name.toLowerCase().includes(stockQuery.toLowerCase()) || p.cat.toLowerCase().includes(stockQuery.toLowerCase()) || (p.barcode||"").includes(stockQuery));
-  $("#stockTableBody").innerHTML = list.map(p => {
-    const pi = products.indexOf(p);
-    const margin = p.price>0 && !p.needsCost ? Math.round((p.price-p.cost)/p.price*100) : 0;
-    return `<tr>
-      <td><div class="cust-cell">${prodAvatar(p, pi, "mini-ico")}<div><b>${p.name}</b><span>${p.sku || p.id.toUpperCase()} · per ${p.unit}${p.needsPricing?" · harga belum diisi":p.needsCost?" · modal belum diisi":p.isDemo?" · demo":p.active===false?" · nonaktif":""}</span></div></div></td>
-      <td><span class="cat-tag">${p.cat}</span></td>
-      <td>${p.barcode
-        ? `<div class="barcode-cell"><code>${p.barcode}</code><span class="bc-thumb">${barcodeSVG(p.barcode)}</span></div>`
-        : `<span class="bc-none">Belum ada</span>`}</td>
-      <td><b class="num">${fmt(p.price)}</b></td>
-      <td class="num" style="color:var(--muted)">${fmt(p.cost)}</td>
-      <td>${p.needsPricing?'<span class="badge warn no-dot">Harga belum diisi</span>':p.needsCost?'<span class="badge mute no-dot">Modal belum diisi</span>':`<span class="badge ${margin>=20?"ok":margin>=12?"warn":"danger"} no-dot">${margin}%</span>`}</td>
-      <td><b class="num">${p.stock}</b> <span style="color:var(--muted);font-size:10.5px">${p.unit}</span></td>
-      <td>${p.stock<=Math.floor(lowAt(p)/2)?'<span class="badge danger">Kritis</span>':p.stock<=lowAt(p)?'<span class="badge warn">Menipis</span>':'<span class="badge ok">Aman</span>'}</td>
-      <td>
-        <div class="row-actions">
-          <button type="button" class="icon-chip restock" data-restock="${p.id}" title="Tambah stok (restok)">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
-          </button>
-          <button type="button" class="icon-chip" data-edit-product="${p.id}" title="Ubah barang">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l10-10-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>
-          </button>
-        </div>
-      </td>
-    </tr>`;
-  }).join("") || `<tr><td colspan="9"><div class="empty"><b>Tidak ada barang</b><span>Coba ubah kategori atau kata kunci.</span></div></td></tr>`;
+  const q = String(stockQuery || "").trim().toLowerCase();
+  if(q){
+    list = list.filter(p => String(p.name||"").toLowerCase().includes(q)
+      || String(p.cat||"").toLowerCase().includes(q)
+      || String(p.barcode||"").includes(q));
+  }
+  const total = list.length;
+  const visible = list.slice(0, Math.max(1, stockLimit));
+  const remaining = Math.max(0, total - visible.length);
+  const perLoad = 120;
+  const moreTable = remaining ? `<tr class="stock-more-row"><td colspan="9"><button type="button" class="btn btn-soft btn-block" id="loadMoreStock">Tampilkan ${Math.min(perLoad, remaining)} lagi · ${visible.length} dari ${total} barang</button></td></tr>` : "";
+  const moreCards = remaining ? `<div class="load-more-stok"><button type="button" class="btn btn-soft btn-block" id="loadMoreStockCards">Tampilkan ${Math.min(perLoad, remaining)} lagi · ${visible.length} dari ${total} barang</button></div>` : "";
+  const modeMobile = !!(window.matchMedia && window.matchMedia("(max-width:760px)").matches);
 
+  const tbody = $("#stockTableBody");
   const cards = $("#stockCards");
-  if(cards){
-    cards.innerHTML = list.map(p => {
+  if(modeMobile && cards){
+    tbody.innerHTML = "";
+    cards.innerHTML = visible.map(p => {
       const pi = products.indexOf(p);
       return `<div class="sc-item">
         ${prodAvatar(p, pi, "mini-ico")}
         <div class="sc-main">
-          <b>${p.name}</b>
+          <b>${escAttr(p.name)}</b>
           <div class="sc-meta">
-            <span class="cat-tag">${p.cat}</span>
-            ${p.barcode ? `<span class="sc-bc">${p.barcode}</span>` : ""}
+            <span class="cat-tag">${escAttr(p.cat||"Lainnya")}</span>
+            ${p.barcode ? `<span class="sc-bc">${escAttr(p.barcode)}</span>` : ""}
           </div>
-          <div style="font-size:10.5px;color:var(--muted);margin-top:4px">${p.id.toUpperCase()} · per ${p.unit} · modal ${fmt(p.cost)}</div>
+          <div style="font-size:10.5px;color:var(--muted);margin-top:4px">${escAttr(p.id).toUpperCase()} · per ${escAttr(p.unit||"pcs")} · modal ${fmt(p.cost)}</div>
         </div>
         <div class="sc-right">
           <b>${fmt(p.price)}</b>
-          <span>stok ${p.stock} ${p.unit}</span>
+          <span>stok ${p.stock} ${escAttr(p.unit||"pcs")}</span>
           ${p.stock<=Math.floor(lowAt(p)/2)?'<span class="badge danger no-dot">Kritis</span>':p.stock<=lowAt(p)?'<span class="badge warn no-dot">Menipis</span>':'<span class="badge ok no-dot">Aman</span>'}
         </div>
         <div class="sc-actions">
-          <button type="button" class="btn btn-soft btn-sm restock" data-restock="${p.id}">+ Stok</button>
-          <button type="button" class="btn btn-soft btn-sm" data-edit-product="${p.id}">Ubah</button>
+          <button type="button" class="btn btn-soft btn-sm restock" data-restock="${escAttr(p.id)}">+ Stok</button>
+          <button type="button" class="btn btn-soft btn-sm" data-edit-product="${escAttr(p.id)}">Ubah</button>
         </div>
       </div>`;
-    }).join("") || `<div class="empty"><b>Tidak ada barang</b><span>Coba ubah kategori atau kata kunci.</span></div>`;
+    }).join("") + moreCards || `<div class="empty"><b>Tidak ada barang</b><span>Coba ubah kategori atau kata kunci.</span></div>`;
+  }else {
+    if(cards) cards.innerHTML = "";
+    tbody.innerHTML = visible.map(p => {
+      const pi = products.indexOf(p);
+      const margin = p.price>0 && !p.needsCost ? Math.round((p.price-p.cost)/p.price*100) : 0;
+      return `<tr>
+        <td><div class="cust-cell">${prodAvatar(p, pi, "mini-ico")}<div><b>${escAttr(p.name)}</b><span>${escAttr(p.sku || String(p.id).toUpperCase())} · per ${escAttr(p.unit||"pcs")}${p.needsPricing?" · harga belum diisi":p.needsCost?" · modal belum diisi":p.isDemo?" · demo":p.active===false?" · nonaktif":""}</span></div></div></td>
+        <td><span class="cat-tag">${escAttr(p.cat||"Lainnya")}</span></td>
+        <td>${p.barcode
+          ? `<div class="barcode-cell"><code>${escAttr(p.barcode)}</code><span class="bc-thumb">${barcodeSVG(p.barcode)}</span></div>`
+          : `<span class="bc-none">Belum ada</span>`}</td>
+        <td><b class="num">${fmt(p.price)}</b></td>
+        <td class="num" style="color:var(--muted)">${fmt(p.cost)}</td>
+        <td>${p.needsPricing?'<span class="badge warn no-dot">Harga belum diisi</span>':p.needsCost?'<span class="badge mute no-dot">Modal belum diisi</span>':`<span class="badge ${margin>=20?"ok":margin>=12?"warn":"danger"} no-dot">${margin}%</span>`}</td>
+        <td><b class="num">${p.stock}</b> <span style="color:var(--muted);font-size:10.5px">${escAttr(p.unit||"pcs")}</span></td>
+        <td>${p.stock<=Math.floor(lowAt(p)/2)?'<span class="badge danger">Kritis</span>':p.stock<=lowAt(p)?'<span class="badge warn">Menipis</span>':'<span class="badge ok">Aman</span>'}</td>
+        <td>
+          <div class="row-actions">
+            <button type="button" class="icon-chip restock" data-restock="${escAttr(p.id)}" title="Tambah stok (restok)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+            </button>
+            <button type="button" class="icon-chip" data-edit-product="${escAttr(p.id)}" title="Ubah barang">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l10-10-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>
+            </button>
+          </div>
+        </td>
+      </tr>`;
+    }).join("") + moreTable || `<tr><td colspan="9"><div class="empty"><b>Tidak ada barang</b><span>Coba ubah kategori atau kata kunci.</span></div></td></tr>`;
   }
+
+  const loadMore = $("#loadMoreStock");
+  if(loadMore) loadMore.onclick = () => { stockLimit += perLoad; renderStockTable(); };
+  const loadMoreCards = $("#loadMoreStockCards");
+  if(loadMoreCards) loadMoreCards.onclick = () => { stockLimit += perLoad; renderStockTable(); };
 }
-$("#stockSearch").addEventListener("input", e => { stockQuery = e.target.value; renderStockTable(); });
+let stockSearchTimer = null;
+$("#stockSearch").addEventListener("input", e => {
+  const value = e.target.value;
+  clearTimeout(stockSearchTimer);
+  stockSearchTimer = setTimeout(() => { stockQuery = value; stockLimit = 80; renderStockTable(); }, 120);
+});
+let stockResizeTimer = null;
+window.addEventListener("resize", () => { clearTimeout(stockResizeTimer); stockResizeTimer = setTimeout(() => renderStockTable(), 180); });
 $$("#stockChips .chip").forEach(b => b.addEventListener("click", ()=>{
   $$("#stockChips .chip").forEach(x=>x.classList.remove("active"));
   b.classList.add("active");
   stockMode = b.dataset.stock;
+  stockLimit = 80;
   renderStockTable();
 }));
 $("#addProductBtn").addEventListener("click", openAddProduct);
