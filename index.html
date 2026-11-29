@@ -1255,6 +1255,7 @@ img[hidden]{display:none!important}
 }
 </style>
 <script src="./lz-string.min.js"></script>
+<script src="./zxing.min.js"></script>
 </head>
 <body>
 <div id="splashBoot" aria-hidden="true">
@@ -4960,6 +4961,7 @@ function openAddProduct(){
 let scanStream = null;
 function stopScan(){
   if(scanStream){ scanStream.getTracks().forEach(t=>{ try{t.stop();}catch(_){} }); scanStream = null; }
+  try{ if(window.__zxingReader){ window.__zxingReader.reset(); window.__zxingReader = null; } }catch(_){}
 }
 function beepOK(){
   try{
@@ -5017,7 +5019,7 @@ function openScanModal(opts = {}){
 
   const video = $("#scanVideo"), hint = $("#scanHint"), stage = $("#scanStage");
   const resBox = $("#scanResult");
-  let devices = [], devIdx = 0, detector = null, rafId = null, used = false, lastDetectedCode = "", lastDetectedAt = 0;
+  let devices = [], devIdx = 0, detector = null, rafId = null, used = false, lastDetectedCode = "", lastDetectedAt = 0, zxingReader = null;
 
   const say = (msg, err=false) => {
     hint.textContent = msg;
@@ -5081,7 +5083,8 @@ function openScanModal(opts = {}){
 
   /* ---- kamera + BarcodeDetector (bila didukung) ---- */
   const supported = typeof window.BarcodeDetector === "function";
-  if(!supported || !navigator.mediaDevices?.getUserMedia){
+  const zxingOK = !supported && typeof window.ZXing === "object" && typeof window.ZXing.BrowserMultiFormatReader === "function";
+  if((!supported && !zxingOK) || !navigator.mediaDevices?.getUserMedia){
     $('#scanSwitch') && ($("#scanSwitch").style.display = "none");
     if(stage){
       stage.innerHTML = `<div class="scan-placeholder">
@@ -5095,6 +5098,15 @@ function openScanModal(opts = {}){
     return;
   }
 
+  const handleDetected = (raw) => {
+    const now = Date.now();
+    const code = String(raw||"").trim().replace(/\s+/g,"");
+    if(!code) return;
+    if(opts.target !== "kasir"){ handleCode(code); return; }
+    if(code === lastDetectedCode){ lastDetectedAt = now; return; } // masih di barcode yang sama
+    lastDetectedCode = code; lastDetectedAt = now;
+    handleCode(code);
+  };
   const startCam = async () => {
     try{
       stopScan();
@@ -5110,9 +5122,7 @@ function openScanModal(opts = {}){
           const codes = await detector.detect(video);
           const now=Date.now();
           if(codes && codes.length){
-            const raw=String(codes[0].rawValue||"").trim().replace(/\s+/g,"");
-            if(opts.target!=="kasir" || raw!==lastDetectedCode) handleCode(raw);
-            if(opts.target==="kasir"){ lastDetectedCode=raw; lastDetectedAt=now; }
+            handleDetected(codes[0].rawValue);
           }else if(opts.target==="kasir" && lastDetectedCode && now-lastDetectedAt>850){ lastDetectedCode=""; }
         }catch(_){}
         if(scanStream) rafId = requestAnimationFrame(loop);
@@ -5123,12 +5133,29 @@ function openScanModal(opts = {}){
       if(video) video.style.display = "none";
     }
   };
+  const startCamZXing = async () => {
+    try{
+      stopScan();
+      video.style.display = "";
+      zxingReader = new window.ZXing.BrowserMultiFormatReader(undefined, 400);
+      window.__zxingReader = zxingReader;
+      say("Arahkan barcode ke dalam kotak · kamera aktif");
+      await zxingReader.decodeFromVideoDevice(undefined, video, (result, err) => {
+        if(result){ handleDetected(result.getText()); return; }
+        if(opts.target === "kasir" && lastDetectedCode && Date.now() - lastDetectedAt > 850){ lastDetectedCode = ""; }
+      });
+      $("#scanSwitch") && ($("#scanSwitch").style.display = "none");
+    }catch(err){
+      say("Kamera tidak tersedia · pakai kolom kode di bawah.", true);
+      if(video) video.style.display = "none";
+    }
+  };
   navigator.mediaDevices.enumerateDevices?.()
     .then(list => { devices = list.filter(d=>d.kind==="videoinput"); if(devices.length > 1) $("#scanSwitch").style.display = ""; })
     .catch(()=>{})
-    .finally(() => startCam());
+    .finally(() => { if(zxingOK || !supported){ startCamZXing(); } else { startCam(); } });
 
-  $("#scanSwitch") && ($("#scanSwitch").onclick = () => { if(!devices.length) return; devIdx = (devIdx+1) % devices.length; used = false; lastDetectedCode = ""; lastDetectedAt = 0; startCam(); });
+  $("#scanSwitch") && ($("#scanSwitch").onclick = () => { if(zxingOK || !supported) return; if(!devices.length) return; devIdx = (devIdx+1) % devices.length; used = false; lastDetectedCode = ""; lastDetectedAt = 0; startCam(); });
 
   /* bersihkan kamera saat modal ditutup */
   const obs = new MutationObserver(() => {
@@ -5165,10 +5192,50 @@ function kasirScanBarcode(raw){
   if(!isSellable(p)){ setKasirBarcodeStatus(`${p.name} belum aktif atau belum memiliki harga.`,true); toast(`${p.name} belum siap dijual`); return false; }
   if(!Number.isFinite(Number(p.stock)) || Number(p.stock)<=0){ setKasirBarcodeStatus(`Stok ${p.name} habis.`,true); toast(`Stok ${p.name} habis`); return false; }
   kasirAdd(p);
+  try{ beepOK(); }catch(_){}
   const row=kasirCart.find(item=>item.pid===p.id);
   setKasirBarcodeStatus(`${p.name} · qty ${row?row.qty:1} di keranjang · scan berikutnya`,false);
   return true;
 }
+/* Penangkap scan global untuk Kasir: barcode-gun (ketikan super cepat) + Enter
+   langsung menambahkan barang ke keranjang, tanpa perlu fokus di kolom tertentu.
+   Ketikan manusia (lambat) tidak pernah dianggap scan. */
+(function(){
+  let gunBuffer = "", gunTimes = [], gunTimer = null;
+  document.addEventListener("keydown", function(e){
+    try{
+      if(currentView !== "kasir") return;
+      if(!e || e.ctrlKey || e.metaKey || e.altKey) return;
+      // modal terbuka (pemindai / dialog lain) -> biarkan modal yang menangani
+      const modalRoot = document.getElementById("modalRoot");
+      if(modalRoot && modalRoot.children.length > 0) return;
+      const t = e.target;
+      if(t && t.id === "kasirBarcodeInput") return; // kolom itu punya handler sendiri
+      if(e.key === "Enter" || e.key === "NumpadEnter"){
+        const buf = gunBuffer, times = gunTimes.slice();
+        gunBuffer = ""; gunTimes = [];
+        if(gunTimer){ clearTimeout(gunTimer); gunTimer = null; }
+        if(buf.length >= 6 && times.length >= 6){
+          /* scanner gun: 6+ karakter dalam <= 1,2 detik (ratusan ms/karakter) — manusia tidak sanggup mengetik secepat itu; ketikan lambat diabaikan total */
+          const span = times[times.length-1] - times[0];
+          if(span <= 1200){ e.preventDefault(); e.stopPropagation(); kasirScanBarcode(buf); }
+        }
+        return;
+      }
+      if(e.key && e.key.length === 1 && /[0-9A-Za-z]/.test(e.key)){
+        const now = Date.now();
+        if(gunTimes.length && now - gunTimes[gunTimes.length-1] > 250){ gunBuffer = ""; gunTimes = []; }
+        gunBuffer += e.key; gunTimes.push(now);
+        if(gunTimes.length > 40){ gunBuffer = gunBuffer.slice(-40); gunTimes = gunTimes.slice(-40); }
+        if(gunTimer) clearTimeout(gunTimer);
+        gunTimer = setTimeout(()=>{ gunBuffer=""; gunTimes=[]; }, 800);
+      }else if(e.key !== "Tab" && e.key !== "Shift"){
+        // tombol lain (panah, backspace, dll) menggugurkan urutan gun
+        gunBuffer = ""; gunTimes = [];
+      }
+    }catch(_){}
+  }, true);
+})();
 const kasirBarcodeInput=$("#kasirBarcodeInput");
 if(kasirBarcodeInput){
   let idleTimer=null;
