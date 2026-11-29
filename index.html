@@ -1058,6 +1058,14 @@ img[hidden]{display:none!important}
 .scan-result{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;margin-top:10px;
   background:var(--brand-soft);color:var(--brand-ink);font-weight:700;font-size:12px}
 .scan-result.err{background:#fee2e2;color:#b91c1c}
+.scan-modal.clean-scan{max-width:560px}
+.scan-modal.clean-scan .sheet-body{padding:10px 12px}
+.scan-modal.clean-scan .scan-stage{min-height:min(60vh,520px);border-radius:14px;background:#050914}
+.scan-modal.clean-scan .scan-stage video{height:min(60vh,520px);max-height:60vh;object-fit:contain}
+.scan-modal.clean-scan .scan-frame,.scan-modal.clean-scan .scan-fallback{display:none!important}
+.scan-modal.clean-scan .scan-hint{margin:7px 2px 0;font-size:10px;line-height:1.35}
+.scan-modal.clean-scan .scan-result{margin-top:7px}
+.scan-modal.clean-scan .sheet-foot{padding:10px 14px}
 .bc-input-row{display:flex;gap:7px;align-items:end}
 .bc-input-row .field{flex:1;min-width:0}
 .bc-scan-inline{margin-bottom:4px}
@@ -4932,6 +4940,7 @@ function openAddProduct(){
               </button>
             </div>
             <div class="hint">Tidak ada barcode? Biarkan kosong — barang tetap bisa dijual.</div>
+            <div class="hint" style="color:var(--brand-ink);font-weight:700">Mode scan cepat: barcode dikenal → stok +1 · barcode baru → barang sementara tersimpan, lalu lengkapi nama &amp; harga.</div>
           </div>
           <div class="field full"><label>Nama barang</label><input class="input" id="npName" placeholder="cth: Telur Gulung Madura"></div>
           <div class="field"><label>Kategori</label>
@@ -4978,7 +4987,8 @@ function openAddProduct(){
     if(addCategory(nm)){ fillCat(nm); renderProducts(); toast(`Kategori “${nm}” siap dipakai`); }
   };
   $("#npScanBtn").onclick = () => {
-    openScanModal({ target:"product", onCode:(code)=>{ $("#npBarcode").value = code; } });
+    openScanModal({ target:"stocking", clean:true, continuous:true,
+      subtitle:"Scan berurutan · barcode dikenal otomatis +1 stok · belum terdaftar langsung dibuatkan barang sementara" });
   };
   $("#npSave").addEventListener("click", ()=>{
     const name = $("#npName").value.trim();
@@ -5022,6 +5032,44 @@ function beepOK(){
     o.start(); setTimeout(()=>{ o.stop(); ctx.close(); }, 90);
   }catch(_){}
 }
+/* Scan cepat dari Tambah Barang:
+   barcode dikenal -> stok ditambah 1 (scan berulang menambah berurutan)
+   barcode belum terdaftar -> barang sementara dibuat (nama/harga harus dilengkapi di Barang & Stok) */
+function quickScanBarcode(code){
+  const bc = String(code||"").replace(/\s+/g,"");
+  if(!bc) return { ok:false, hint:"Barcode kosong", html:"Kode barcode kosong" };
+  const p = products.find(p => String(p.barcode||"") === bc) || null;
+  if(p){
+    p.stock = +(Number(p.stock||0) + 1).toFixed(2);
+    p.needsPricing = Number(p.price||0) <= 0 ? true : !!p.needsPricing;
+    try{ nsMark(); }catch(_){}
+    try{ renderProducts(); renderDashboard(); }catch(_){}
+    try{ logActivity("barang", `Stok “${p.name}” +1 · hasil pindai ${bc}`); }catch(_){}
+    return { ok:true, hint:`Stok +1 · ${p.stock} ${p.unit} · pindai barang berikutnya`, html:`<b>${posEscapeHtml(p.name)}</b> · stok sekarang <b>${p.stock} ${posEscapeHtml(p.unit)}</b>` };
+  }
+  const placeholder = {
+    id:"p" + Date.now().toString(36) + Math.floor(Math.random()*100000).toString(36),
+    name:"Barang Barcode " + bc,
+    cat:"Lainnya",
+    unit:"pcs",
+    price:0,
+    cost:0,
+    stock:1,
+    minStock:8,
+    barcode:bc,
+    active:true,
+    isDemo:false,
+    needsPricing:true,
+    needsCost:true,
+    img:null
+  };
+  products.push(placeholder);
+  try{ nsMark(); }catch(_){}
+  try{ renderProducts(); renderDashboard(); }catch(_){}
+  try{ logActivity("barang", `Barang sementara dibuat dari pindai ${bc}`); }catch(_){}
+  return { ok:true, hint:`Barang baru dibuat · stok 1 · lengkapi nama & harga`, html:`<b>Barang baru dibuat</b><br>${posEscapeHtml(placeholder.name)} · stok 1 · lengkapi nama &amp; harga` };
+}
+
 /* cari barang berdasarkan barcode (juga cocokkan kode tanpa digit cek) */
 function findByBarcode(code, allowInactive=false){
   const c = String(code||"").replace(/\s+/g,"");
@@ -5034,16 +5082,18 @@ function findByBarcode(code, allowInactive=false){
 /* dialog pemindai; opts = { target:"list"|"product"|"invoice", onCode(fn) } */
 function openScanModal(opts = {}){
   const isInvoice = opts.target === "invoice";
+  const cleanScan = !!opts.clean;
+  const scanSubtitle = opts.subtitle || (opts.target === "kasir" ? "Scan berurutan — barang masuk ke keranjang otomatis" : opts.target === "stocking" ? "Scan berurutan — dikenal +1 stok · belum terdaftar dibuat barang sementara" : "Arahkan kamera ke barcode barang");
   $("#modalRoot").innerHTML = `<div class="overlay">
-    <div class="sheet scan-modal">
+    <div class="sheet scan-modal${cleanScan ? " clean-scan" : ""}">
       <div class="sheet-head">
-        <div><h3>Pindai Barcode</h3><p>${opts.target==="kasir"?"Scan berurutan — barang masuk ke keranjang otomatis":"Arahkan kamera ke barcode barang"}</p></div>
+        <div><h3>Pindai Barcode</h3><p>${scanSubtitle}</p></div>
         <button class="icon-btn" data-close-modal><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
       </div>
       <div class="sheet-body">
         <div class="scan-stage" id="scanStage">
-          <video id="scanVideo" playsinline muted></video>
-          <div class="scan-frame"><span></span></div>
+          <video id="scanVideo" playsinline muted aria-label="Pratinjau kamera barcode"></video>
+          ${cleanScan ? "" : '<div class="scan-frame"><span></span></div>'}
         </div>
         <div class="scan-hint" id="scanHint">Menyiapkan kamera…</div>
         <div class="scan-fallback">
@@ -5099,6 +5149,14 @@ function openScanModal(opts = {}){
       return;
     }
 
+    if(opts.target === "stocking"){
+      const r = quickScanBarcode(code);
+      showResult(r.html, !r.ok);
+      say(r.hint, !r.ok);
+      const manual=$("#scanManual"); if(manual){ manual.value=""; }
+      used = false;
+      return;
+    }
     if(opts.target === "product"){
       if(p && !opts.allowDuplicate){ showResult(`Barcode <b>${code}</b> sudah dipakai <b>${p.name}</b>`, true); used=false; return; }
       if(typeof opts.onCode === "function") opts.onCode(code, p);
@@ -5148,11 +5206,31 @@ function openScanModal(opts = {}){
     return;
   }
 
+  const rearCameraIndex = (vids) => {
+    const idx = vids.findIndex(d => /back|rear|environment|belakang|world|facing/i.test(String(d.label||"")));
+    return idx >= 0 ? idx : 0;
+  };
+  const prepareRearAndStart = async () => {
+    try{
+      const probe = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:{ ideal:"environment" } }, audio:false });
+      probe.getTracks().forEach(t => { try{ t.stop(); }catch(_){} });
+    }catch(_){}
+    try{
+      const list = await navigator.mediaDevices.enumerateDevices();
+      devices = (list||[]).filter(d => d.kind === "videoinput");
+      devIdx = rearCameraIndex(devices);
+      const switchBtn = $("#scanSwitch");
+      if(switchBtn) switchBtn.style.display = devices.length > 1 ? "" : "none";
+    }catch(_){}
+    if(zxingOK || !supported){ startCamZXing(); } else { startCam(); }
+  };
+
   const handleDetected = (raw) => {
     const now = Date.now();
     const code = String(raw||"").trim().replace(/\s+/g,"");
     if(!code) return;
-    if(opts.target !== "kasir"){ handleCode(code); return; }
+    const continuous = opts.target === "kasir" || opts.target === "stocking" || opts.continuous === true;
+    if(!continuous){ handleCode(code); return; }
     if(code === lastDetectedCode){ lastDetectedAt = now; return; } // masih di barcode yang sama
     lastDetectedCode = code; lastDetectedAt = now;
     handleCode(code);
@@ -5173,7 +5251,7 @@ function openScanModal(opts = {}){
           const now=Date.now();
           if(codes && codes.length){
             handleDetected(codes[0].rawValue);
-          }else if(opts.target==="kasir" && lastDetectedCode && now-lastDetectedAt>850){ lastDetectedCode=""; }
+          }else if((opts.target==="kasir" || opts.target==="stocking" || opts.continuous) && lastDetectedCode && now-lastDetectedAt>850){ lastDetectedCode=""; }
         }catch(_){}
         if(scanStream) rafId = requestAnimationFrame(loop);
       };
@@ -5190,9 +5268,10 @@ function openScanModal(opts = {}){
       zxingReader = new window.ZXing.BrowserMultiFormatReader(undefined, 400);
       window.__zxingReader = zxingReader;
       say("Arahkan barcode ke dalam kotak · kamera aktif");
-      await zxingReader.decodeFromVideoDevice(undefined, video, (result, err) => {
+      const selectedId = devices.length ? (devices[devIdx] && devices[devIdx].deviceId) : undefined;
+      await zxingReader.decodeFromVideoDevice(selectedId || undefined, video, (result, err) => {
         if(result){ handleDetected(result.getText()); return; }
-        if(opts.target === "kasir" && lastDetectedCode && Date.now() - lastDetectedAt > 850){ lastDetectedCode = ""; }
+        if((opts.target === "kasir" || opts.target === "stocking" || opts.continuous) && lastDetectedCode && Date.now() - lastDetectedAt > 850){ lastDetectedCode = ""; }
       });
       $("#scanSwitch") && ($("#scanSwitch").style.display = "none");
     }catch(err){
@@ -5200,10 +5279,7 @@ function openScanModal(opts = {}){
       if(video) video.style.display = "none";
     }
   };
-  navigator.mediaDevices.enumerateDevices?.()
-    .then(list => { devices = list.filter(d=>d.kind==="videoinput"); if(devices.length > 1) $("#scanSwitch").style.display = ""; })
-    .catch(()=>{})
-    .finally(() => { if(zxingOK || !supported){ startCamZXing(); } else { startCam(); } });
+  prepareRearAndStart();
 
   $("#scanSwitch") && ($("#scanSwitch").onclick = () => { if(zxingOK || !supported) return; if(!devices.length) return; devIdx = (devIdx+1) % devices.length; used = false; lastDetectedCode = ""; lastDetectedAt = 0; startCam(); });
 
