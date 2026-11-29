@@ -1074,7 +1074,7 @@ img[hidden]{display:none!important}
 .prod-cat-strip::-webkit-scrollbar{display:none}
 
 /* toolbar barang: dua tombol sejajar, penuh di layar kecil */
-.toolbar-actions{display:flex;gap:8px;align-items:center;margin-left:auto}
+.toolbar-actions{display:flex;gap:8px;align-items:center;margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
 @media (max-width:760px){
   .toolbar-actions{flex:1 1 100%;margin-left:0}
   .toolbar-actions .btn{flex:1;justify-content:center;height:40px}
@@ -1869,9 +1869,13 @@ img[hidden]{display:none!important}
           </div>
           <span class="spacer"></span>
           <div class="toolbar-actions">
-          <button class="btn btn-soft" id="scanProductBtn" type="button">
+          <button class="btn btn-soft" id="scanProductBtn" type="button" title="Cari barang berdasar barcode dan saring daftar">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M20 8V6a2 2 0 0 0-2-2h-2M4 16v2a2 2 0 0 0 2 2h2M20 16v2a2 2 0 0 1-2 2h-2"/><path d="M8 12h8"/></svg>
             Scan
+          </button>
+          <button class="btn btn-soft" id="quickStockScanBtn" type="button" title="Scan cepat: barcode dikenal +1 stok, belum terdaftar dibuat barang sementara">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M20 8V6a2 2 0 0 0-2-2h-2M4 16v2a2 2 0 0 0 2 2h2M20 16v2a2 2 0 0 1-2 2h-2"/><path d="M8 12h2M12 9v6M9 12h6"/></svg>
+            Scan Stok
           </button>
           <button class="btn btn-soft" id="importProductsCsvBtn" type="button">Impor CSV Produk</button>
           <input id="importProductsCsvFile" type="file" accept=".csv,text/csv" hidden>
@@ -3761,6 +3765,8 @@ document.addEventListener("click", e => {
   }
 });
 $("#scanProductBtn") && $("#scanProductBtn").addEventListener("click", ()=> openScanModal({ target:"list" }));
+$("#quickStockScanBtn") && $("#quickStockScanBtn").addEventListener("click", ()=> openScanModal({ target:"stocking", clean:true, continuous:true,
+  subtitle:"Scan stok cepat · dikenal +1 stok · belum terdaftar dibuat barang sementara" }));
 
 /* ---------------- customers ---------------- */
 function renderCustomers(){
@@ -4919,7 +4925,8 @@ function openEditProduct(id){
   };
 }
 
-function openAddProduct(){
+function openAddProduct(initialBarcode = ""){
+  const initialBarcodeValue = String(initialBarcode||"").replace(/[^0-9A-Za-z]/g,"").slice(0,20);
   $("#modalRoot").innerHTML = `<div class="overlay">
     <div class="sheet" style="max-width:460px">
       <div class="sheet-head">
@@ -4932,7 +4939,7 @@ function openAddProduct(){
             <label>Barcode barang</label>
             <div class="bc-input-row">
               <div class="field" style="margin:0">
-                <input class="input" id="npBarcode" inputmode="numeric" maxlength="20" placeholder="Scan atau ketik kode barcode">
+                <input class="input" id="npBarcode" inputmode="numeric" maxlength="20" placeholder="Scan atau ketik kode barcode" value="${initialBarcodeValue}">
               </div>
               <button class="btn btn-soft btn-sm" type="button" id="npScanBtn" style="height:38px">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M20 8V6a2 2 0 0 0-2-2h-2M4 16v2a2 2 0 0 0 2 2h2M20 16v2a2 2 0 0 1-2 2h-2"/><path d="M8 12h8"/></svg>
@@ -4940,7 +4947,7 @@ function openAddProduct(){
               </button>
             </div>
             <div class="hint">Tidak ada barcode? Biarkan kosong — barang tetap bisa dijual.</div>
-            <div class="hint" style="color:var(--brand-ink);font-weight:700">Mode scan cepat: barcode dikenal → stok +1 · barcode baru → barang sementara tersimpan, lalu lengkapi nama &amp; harga.</div>
+            <div class="hint" style="color:var(--brand-ink);font-weight:700">Kamera langsung: produk sudah ada → jendela Edit Barang terbuka · belum ada → Tambah Barang terbuka dengan barcode terisi.</div>
           </div>
           <div class="field full"><label>Nama barang</label><input class="input" id="npName" placeholder="cth: Telur Gulung Madura"></div>
           <div class="field"><label>Kategori</label>
@@ -4987,8 +4994,8 @@ function openAddProduct(){
     if(addCategory(nm)){ fillCat(nm); renderProducts(); toast(`Kategori “${nm}” siap dipakai`); }
   };
   $("#npScanBtn").onclick = () => {
-    openScanModal({ target:"stocking", clean:true, continuous:true,
-      subtitle:"Scan berurutan · barcode dikenal otomatis +1 stok · belum terdaftar langsung dibuatkan barang sementara" });
+    openScanModal({ target:"form", clean:true,
+      subtitle:"Scan 1 barcode · produk dibuka otomatis untuk diperiksa/diisi" });
   };
   $("#npSave").addEventListener("click", ()=>{
     const name = $("#npName").value.trim();
@@ -5083,7 +5090,7 @@ function findByBarcode(code, allowInactive=false){
 function openScanModal(opts = {}){
   const isInvoice = opts.target === "invoice";
   const cleanScan = !!opts.clean;
-  const scanSubtitle = opts.subtitle || (opts.target === "kasir" ? "Scan berurutan — barang masuk ke keranjang otomatis" : opts.target === "stocking" ? "Scan berurutan — dikenal +1 stok · belum terdaftar dibuat barang sementara" : "Arahkan kamera ke barcode barang");
+  const scanSubtitle = opts.subtitle || (opts.target === "kasir" ? "Scan berurutan — barang masuk ke keranjang otomatis" : opts.target === "stocking" ? "Scan berurutan — dikenal +1 stok · belum terdaftar dibuat barang sementara" : opts.target === "form" ? "Scan barcode — produk ditemukan dibuka, belum ada dibuat sebagai barang baru" : "Arahkan kamera ke barcode barang");
   $("#modalRoot").innerHTML = `<div class="overlay">
     <div class="sheet scan-modal${cleanScan ? " clean-scan" : ""}">
       <div class="sheet-head">
@@ -5149,6 +5156,13 @@ function openScanModal(opts = {}){
       return;
     }
 
+    if(opts.target === "form"){
+      const exact = products.find(x => String(x.barcode||"") === code) || null;
+      closeModal();
+      if(exact){ openEditProduct(exact.id); toast("Produk sudah ada · data dibuka"); }
+      else { openAddProduct(code); toast("Barcode terisi · lengkapi data produk"); }
+      return;
+    }
     if(opts.target === "stocking"){
       const r = quickScanBarcode(code);
       showResult(r.html, !r.ok);
