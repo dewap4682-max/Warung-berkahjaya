@@ -940,7 +940,7 @@ tbody tr:hover{background:var(--surface2)}
   body.print-nota .sidebar,body.print-nota .topbar,body.print-nota .sheet-head,
   body.print-nota .sheet-foot,body.print-nota .pay-wrap,
   body.print-nota .fmt-tabs,body.print-nota .mobilenav,body.print-nota .toast-wrap,
-  body.print-nota .bubblebar,body.print-nota .kasir-calc{display:none!important}
+  body.print-nota .bubblebar,body.print-nota .kasir-calc,body.print-nota #dlPill,body.print-nota #dlGate{display:none!important}
   body.print-nota .overlay{position:static;background:none;padding:0;backdrop-filter:none}
   body.print-nota .sheet{box-shadow:none;border:none;max-width:100%!important;max-height:none}
   body.print-nota .sheet-body{background:#fff!important;padding:0!important;overflow:visible!important}
@@ -960,6 +960,7 @@ tbody tr:hover{background:var(--surface2)}
   body:has(.receipt-paper) .overlay{position:static;background:#fff!important;padding:0;backdrop-filter:none;display:block}
   body:has(.receipt-paper) .sheet{box-shadow:none;border:none;max-width:100%!important;max-height:none;background:#fff!important;border-radius:0!important}
   body:has(.receipt-paper) .sheet-body{background:#fff!important;padding:0!important;overflow:visible!important}
+  body:has(.receipt-paper) #dlPill,body:has(.receipt-paper) #dlGate{display:none!important}
   body:has(.receipt-paper) .paper-roll,body:has(.receipt-paper) .paper-cf{background:#fff!important;padding:0}
 }
 
@@ -1202,12 +1203,29 @@ img[hidden]{display:none!important}
 .danger-link{display:inline-flex;align-items:center;gap:6px;color:#b91c1c;font-size:12px;font-weight:750;margin-right:auto}
 .danger-link:hover{text-decoration:underline}
 
+/* distribusi kolom struk (layar = kertas) */
+.r-meta span{flex:0 0 34%;min-width:0}
+.r-meta b{flex:1 1 66%;text-align:right;min-width:0;overflow-wrap:anywhere}
+.r-items th:first-child,.r-items td:first-child{width:68%}
+.r-items th:last-child,.r-items td:last-child{width:32%}
+.lunas-rows div{gap:8px}
+
 /* Cetak struk termal: batasi lebar ke area cetak agar tidak terpotong di printer 58/80 mm. */
+@page p58{size:58mm auto;margin:0}
+@page p80{size:80mm auto;margin:0}
+@page pA4{size:A4;margin:10mm}
 @media print{
   @page{margin:0}
-  body:has(.receipt-paper) .paper-roll{display:block!important;width:48mm!important;max-width:48mm!important;margin:0!important;padding:0!important;background:#fff!important;overflow:visible!important}
+  body:has(.receipt-paper) .paper-roll{page:p58;display:block!important;width:48mm!important;max-width:48mm!important;margin:0!important;padding:0!important;background:#fff!important;overflow:visible!important}
   body:has(.receipt-paper) .receipt-paper{width:48mm!important;max-width:48mm!important;min-width:0!important;box-sizing:border-box!important;margin:0 auto!important;padding:2mm 1.5mm!important;border:0!important;border-radius:0!important;box-shadow:none!important;overflow:visible!important;font-size:8.5px!important;line-height:1.28!important;overflow-wrap:anywhere!important;word-break:normal!important;break-inside:avoid!important;page-break-inside:avoid!important}
   body:has(.receipt-paper) .receipt-paper.r-w80{width:68mm!important;max-width:68mm!important;font-size:9.5px!important}
+  body:has(.receipt-paper.r-w80) .paper-roll{page:p80}
+  body:has(.receipt-paper.a4) .receipt-paper.a4{page:pA4}
+  body:has(.receipt-paper) .r-logo,body:has(.receipt-paper) .r-logo-img,body:has(.receipt-paper) .stamp{filter:grayscale(1) contrast(1.15)!important}
+  body:has(.receipt-paper) .r-lunas{gap:6px!important;margin:8px 0 2px!important;padding:7px 0!important}
+  body:has(.receipt-paper) .r-lunas .stamp{font-size:12px!important;letter-spacing:1px!important;padding:2px 7px!important;border-width:2.5px!important;border-radius:6px!important;transform:rotate(-8deg)!important}
+  body:has(.receipt-paper) .lunas-rows{gap:0!important}
+  body:has(.receipt-paper) .lunas-rows div{font-size:6.6px!important;gap:5px!important;padding:1px 0!important}
   body:has(.receipt-paper) .receipt-paper h4{font-size:10px!important;line-height:1.2!important;overflow-wrap:anywhere!important}
   body:has(.receipt-paper) .receipt-paper .r-addr{font-size:7.5px!important;overflow-wrap:anywhere!important}
   body:has(.receipt-paper) .r-meta{display:flex!important;gap:2px!important;font-size:7.5px!important;line-height:1.2!important;align-items:flex-start!important;overflow-wrap:anywhere!important}
@@ -4092,54 +4110,6 @@ function invoiceTotals(inv){
   return {sub, disc, tax, taxRate, total};
 }
 
-function receiptHTML(inv){
-  const c = custSafe(inv.custId);
-  const t = invoiceTotals(inv);
-  const items = inv.items.map(it => {
-    return `<tr><td>${lineNameOf(it)}<small>${it.qty} ${lineUnitOf(it)} × ${fmt(it.price)}</small></td><td>${num(it.qty*it.price)}</td></tr>`;
-  }).join("");
-  const primAcc = accounts.find(a=>a.primary) || accounts[0];
-  return `<div class="receipt-paper r-${prefs.printSize} ${prefs.paper==="80"?"r-w80":""}">
-    <div class="r-brand">
-      ${store.logo
-        ? `<img class="r-logo-img" src="${store.logo}" alt="Logo">`
-        : `<div class="r-logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h11l3 3v15H5z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></div>`}
-      <h4>${displayName().toUpperCase()}</h4>
-      <div class="r-addr">${store.addr}<br>WA ${store.phone}</div>
-    </div>
-    <div class="r-dash"></div>
-    <div class="r-meta"><span>No. Nota</span><b>${inv.id}</b></div>
-    <div class="r-meta"><span>Tanggal</span><b>${prettyDate(inv.date)}</b></div>
-    <div class="r-meta"><span>Kepada Yth</span><b>${c.name}</b></div>
-    ${(inv.custType||c.type)?`<div class="r-meta"><span>Tipe</span><b>${inv.custType||c.type}</b></div>`:""}
-    ${(inv.custPhone||(c.phone!=="—"?c.phone:""))?`<div class="r-meta"><span>WA</span><b>${inv.custPhone||c.phone}</b></div>`:""}
-    ${((inv.custAddr||c.address))?`<div class="r-meta"><span>Alamat</span><b>${inv.custAddr||c.address}</b></div>`:""}
-    ${inv.salesman?`<div class="r-meta"><span>Salesman</span><b>${inv.salesman}</b></div>`:""}
-    <div class="r-meta"><span>Kasir</span><b>Budi</b></div>
-    <div class="r-dash"></div>
-    <table class="r-items"><thead><tr><th>Barang</th><th>Jumlah</th></tr></thead><tbody>${items}</tbody></table>
-    <div class="r-tot"><span>Subtotal</span><span>${fmt(t.sub)}</span></div>
-    ${t.disc?`<div class="r-tot"><span>Diskon ${inv.discPct}%</span><span>−${fmt(t.disc)}</span></div>`:""}
-    ${t.tax?`<div class="r-tot"><span>PPN ${num(t.taxRate)}%</span><span>${fmt(t.tax)}</span></div>`:""}
-    <div class="r-tot grand"><span>TOTAL</span><span>${fmt(t.total)}</span></div>
-    <div class="r-tot" style="padding-top:8px"><span>Metode</span><span class="method-tag">${inv.method}</span></div>
-    ${inv.status==="belum" ? `<div class="r-tot"><span>Status</span><span style="color:#b45309;font-weight:700">BELUM LUNAS</span></div>
-    <div class="r-tot"><span>Jatuh tempo</span><span style="font-weight:700">${prettyDate(inv.due||addDays(inv.date,14))}</span></div>` : `<div class="r-tot"><span>Status</span><span style="font-weight:700">LUNAS</span></div>`}
-    ${(prefs.showAccOnReceipt && primAcc) ? `<div class="r-dash"></div>
-    <div class="acc-note">Pembayaran transfer:<br><b>${primAcc.bank} · ${primAcc.no}</b><br>a.n. ${primAcc.holder}</div>` : ""}
-    ${store.signature || store.footer ? `
-      <div class="r-sign">
-        <div>Hormat kami,${store.signature?`<b>${store.signature}</b>`:""}</div>
-        <div>Penerima,<b>&nbsp;</b></div>
-      </div>` : ""}
-    <div class="r-dash"></div>
-    ${store.footer ? `<div class="r-footnote">${store.footer.replace(/&/g,"&amp;").replace(/</g,"&lt;")}</div>` : `<div class="r-foot">Terima kasih sudah berbelanja</div>`}
-    ${barcodeSVG(inv.id)}
-    <div style="text-align:center;font-size:8.5px;color:#9ca3af;margin-top:2px">${inv.id}</div>
-    ${qrSVG(inv.id)}
-  </div>`;
-}
-
 /* ---------- format kertas & pembayaran ---------- */
 let receiptFmt = "struk";                    // struk | a4 | cf
 let payDraft = { amount:"", date:"", via:"Tunai", note:"" };
@@ -4216,6 +4186,8 @@ function receiptHTML(inv, fmtMode){
     return `<tr><td>${lineNameOf(it)}<small>${it.qty} ${lineUnitOf(it)} × ${fmt(it.price)}</small></td><td>${num(it.qty*it.price)}</td></tr>`;
   }).join("");
   const primAcc = accounts.find(a=>a.primary) || accounts[0];
+  const brandSub = [store.addr, store.phone ? "WA " + store.phone : ""].filter(Boolean).join("<br>") || (store.tagline || "");
+  const kasirName = inv.salesman || store.owner || "";
   const paperCls = mode === "struk" ? `r-${prefs.printSize} ${prefs.paper==="80"?"r-w80":""}` : mode;
   return `<div class="receipt-paper ${paperCls} ${lunas?"is-lunas":""}" id="receiptPaper">
     <div class="r-brand">
@@ -4223,7 +4195,7 @@ function receiptHTML(inv, fmtMode){
         ? `<img class="r-logo-img" src="${store.logo}" alt="Logo">`
         : `<div class="r-logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h11l3 3v15H5z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></div>`}
       <h4>${displayName().toUpperCase()}</h4>
-      <div class="r-addr">${store.addr}<br>WA ${store.phone}</div>
+      ${brandSub ? `<div class="r-addr">${brandSub}</div>` : ""}
     </div>
     <div class="r-dash"></div>
     <div class="r-meta"><span>No. Nota</span><b>${inv.id}</b></div>
@@ -4233,7 +4205,7 @@ function receiptHTML(inv, fmtMode){
     ${(inv.custPhone||(c.phone!=="—"?c.phone:""))?`<div class="r-meta"><span>WA</span><b>${inv.custPhone||c.phone}</b></div>`:""}
     ${((inv.custAddr||c.address))?`<div class="r-meta"><span>Alamat</span><b>${inv.custAddr||c.address}</b></div>`:""}
     ${inv.salesman?`<div class="r-meta"><span>Salesman</span><b>${inv.salesman}</b></div>`:""}
-    <div class="r-meta"><span>Kasir</span><b>Budi</b></div>
+    ${kasirName ? `<div class="r-meta"><span>Kasir</span><b>${kasirName}</b></div>` : ""}
     <div class="r-dash"></div>
     <table class="r-items"><thead><tr><th>Barang</th><th>Jumlah</th></tr></thead><tbody>${items}</tbody></table>
     <div class="r-tot"><span>Subtotal</span><span>${fmt(t.sub)}</span></div>
