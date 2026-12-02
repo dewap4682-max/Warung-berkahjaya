@@ -1879,7 +1879,6 @@ img[hidden]{display:none!important}
             Scan Stok
           </button>
           <button class="btn btn-soft" id="importProductsCsvBtn" type="button">Impor CSV Produk</button>
-          <input id="importProductsCsvFile" type="file" accept=".csv,text/csv" hidden>
           <button class="btn btn-primary" id="addProductBtn">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
             Tambah Barang
@@ -1998,6 +1997,10 @@ img[hidden]{display:none!important}
             <button data-set="penyimpanan">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>
               Penyimpanan Data
+            </button>
+            <button data-set="sinkron">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>
+              Sinkron Stok HP
             </button>
             <button data-set="log">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.8" cy="6" r="1.15" fill="currentColor" stroke="none"/><circle cx="3.8" cy="12" r="1.15" fill="currentColor" stroke="none"/><circle cx="3.8" cy="18" r="1.15" fill="currentColor" stroke="none"/></svg>
@@ -2333,6 +2336,37 @@ img[hidden]{display:none!important}
               </div>
             </div>
 
+            <!-- ---------- SINKRON STOK HP ---------- -->
+            <div class="set-card" data-setpanel="sinkron" hidden>
+              <div class="set-head">
+                <span class="ico" style="background:#ecfdf5;color:var(--ok)">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>
+                </span>
+                <div><h3>Sinkron Stok dari HP</h3><p>Gabungkan hasil opname stok dari 1–2 HP ke komputer — tanpa menimpa data yang sudah ada</p></div>
+              </div>
+              <div class="set-body">
+                <div class="hint" style="display:flex;flex-direction:column;gap:7px;font-size:12px;line-height:1.6">
+                  <span><b>1.</b> Di tiap HP: buka PWA Warung Berkah Jaya → <b>Pengaturan → Penyimpanan Data → Unduh cadangan JSON</b>.</span>
+                  <span><b>2.</b> Kirim file cadangan ke komputer (WhatsApp, email, atau kabel).</span>
+                  <span><b>3.</b> Klik tombol di bawah dan pilih <b>1–2 file cadangan</b> (boleh dua HP sekaligus).</span>
+                  <span><b>4.</b> Periksa pratinjau. Harga jual/modal barang baru bisa <b>diketik langsung di pratinjau</b> sebelum digabung. Barang yang <b>sudah ada</b> di PC dibiarkan apa adanya, kecuali opsi perbarui stok di bawah dicentang.</span>
+                </div>
+                <div class="info-note" style="margin-top:12px">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.01"/></svg>
+                  <span><b>Hanya barang yang digabung.</b> Nota, pelanggan, rekening, harga jual/modal, dan diskon di komputer tidak diubah. Barang baru masuk dengan stok sesuai opname HP. File cadangan tidak diubah.</span>
+                </div>
+                <div class="set-row no-hover" style="margin-top:12px;padding:0 2px">
+                  <div class="list-main"><b>Ikut perbarui stok PC</b><span>Barang yang cocok di PC diset ke angka opname HP (file terbaru menang bila HP berselisih)</span></div>
+                  <label class="switch"><input type="checkbox" id="nxSyncApplyStock"><span class="track"></span></label>
+                </div>
+                <button class="btn btn-primary" id="nxSyncPickBtn" type="button" style="margin-top:14px;width:100%">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>
+                  Pilih cadangan JSON dari HP (bisa 2 file)
+                </button>
+                <input id="nxSyncFiles" type="file" accept=".json,application/json" multiple hidden>
+              </div>
+            </div>
+
             <!-- ---------- BANTUAN ---------- -->
             <div class="set-card" data-setpanel="log" hidden>
               <div class="set-head">
@@ -2394,6 +2428,7 @@ img[hidden]{display:none!important}
                   <details class="faq"><summary>Bagaimana cara mencetak nota ke printer thermal?</summary><p>Buka Pengaturan → Preferensi, pilih lebar kertas (58 mm atau 80 mm), lalu sambungkan printer lewat Bluetooth atau WiFi. Saat menyimpan nota, tombol <b>Cetak struk</b> akan tersedia di pratinjau nota.</p></details>
                   <details class="faq"><summary>Kenapa stok barang tidak berkurang?</summary><p>Pastikan opsi <b>Kurangi stok otomatis</b> di menu Preferensi dalam keadaan aktif. Stok hanya dipotong saat nota disimpan, bukan saat barang dimasukkan ke keranjang.</p></details>
                   <details class="faq"><summary>Bagaimana mengubah atau menghapus nota?</summary><p>Aktifkan PIN lebih dulu di menu Password. Setelah itu, setiap perubahan dan penghapusan nota akan meminta PIN agar data tidak berubah tanpa izin.</p></details>
+                  <details class="faq"><summary>Bagaimana menggabungkan stok hasil opname dari HP ke komputer?</summary><p>Buka Pengaturan → <b>Sinkron Stok HP</b>. Di tiap HP, unduh cadangan JSON (Pengaturan → Penyimpanan Data). Pilih 1–2 file di komputer, periksa pratinjau, lalu gabung. Barang baru ditambahkan; stok barang yang sudah ada di komputer tidak berubah kecuali opsi “Ikut perbarui stok PC” dicentang. Nota dan harga di komputer tidak berubah; harga jual/modal barang baru bisa diketik langsung di pratinjau.</p></details>
                   <details class="faq"><summary>Apakah data saya aman jika ganti HP?</summary><p>Data tersimpan di browser pada perangkat ini dan tidak tersinkron otomatis. Untuk pindah perangkat, unduh cadangan JSON melalui Pengaturan > Penyimpanan Data, lalu pulihkan file tersebut pada perangkat tujuan. Jangan hapus data browser sebelum membuat cadangan.</p></details>
                   <details class="faq"><summary>Bisakah mengimpor backup POS atau CSV katalog?</summary><p>Bisa. Buka Pengaturan → Penyimpanan Data, lalu pilih Impor backup POS UMKM atau Impor CSV katalog. CSV hanya menambahkan produk tanpa menimpa barang lama; harga yang kosong akan membuat produk nonaktif sampai dilengkapi.</p></details>
                 </div>
@@ -2415,7 +2450,7 @@ img[hidden]{display:none!important}
                   </div>
                   <div>
                     <b>Notaku</b>
-                    <span>Versi 2.0.12 (build 20261112) · 28,8 MB</span>
+                    <span>Versi 2.1.0 (build 20261202) · 29,5 MB</span>
                     <div style="display:flex;gap:6px;margin-top:5px">
                       <span class="badge ok">Terbaru</span>
                       <span class="badge mute no-dot">Android 7.0+</span>
@@ -2423,13 +2458,21 @@ img[hidden]{display:none!important}
                   </div>
                 </div>
                 <div class="detail-rows">
-                  <div class="detail-row"><span>Tanggal rilis</span><b>12 November 2026</b></div>
+                  <div class="detail-row"><span>Tanggal rilis</span><b>2 Desember 2026</b></div>
                   <div class="detail-row"><span>Pengembang</span><b>Canggih Software · Surakarta</b></div>
                   <div class="detail-row"><span>Dukungan</span><b>Bolangcrop · 0813-9239-9300</b></div>
                   <div class="detail-row"><span>Data contoh (demo)</span><b id="demoInfoRow">—</b></div>
                 </div>
                 <div style="margin:16px 0 8px;font-size:11px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;color:var(--muted)">Yang baru di versi ini</div>
                 <div class="changelog">
+                  <div class="cl">
+                    <span class="vtag">2.1.0</span>
+                    <div><b>Sinkron stok dari HP</b><ul><li>Menu baru Pengaturan → Sinkron Stok HP: gabungkan opname stok dari 1–2 HP (file cadangan JSON)</li><li>Barang yang belum ada di PC ditambahkan; stok PC tidak diubah kecuali opsi "Ikut perbarui stok PC" dicentang</li><li>Berselisih antar HP: file terbaru yang dipakai, ditampilkan di pratinjau</li><li>Harga jual &amp; modal barang baru bisa diketik langsung di pratinjau sebelum digabung (kosong = pakai harga dari HP, 0 = Rp0)</li><li>Nota, harga, pelanggan, dan rekening tidak ikut berubah</li></ul></div>
+                  </div>
+                  <div class="cl">
+                    <span class="vtag">2.0.13</span>
+                    <div><b>Impor katalog diperbaiki</b><ul><li>Tombol "Impor CSV Produk" di halaman Barang kini memakai pratinjau yang sama dengan Pengaturan → Impor CSV (gabung, tidak menimpa barang lama)</li><li>Pratinjau menampilkan baris yang ditolak beserta alasannya</li><li>Impor JSON backup POS (Notaku POS) tetap tersedia di Pengaturan → Impor data POS</li><li>Perhitungan stok besar (ribuan barang) tetap ringan di HP lama</li></ul></div>
+                  </div>
                   <div class="cl">
                     <span class="vtag">2.0.12</span>
                     <div><b>Pembaruan terkini</b><ul><li>Halaman Pengaturan baru: profil toko, rekening, PIN, preferensi</li><li>Cadangan manual JSON untuk data lokal</li><li>Ukuran huruf struk dapat diatur (kecil/sedang/besar)</li><li>Perbaikan: item nota tidak lagi berubah sendiri saat diperbarui</li></ul></div>
@@ -3762,29 +3805,12 @@ $$("#stockChips .chip").forEach(b => b.addEventListener("click", ()=>{
   renderStockTable();
 }));
 $("#addProductBtn").addEventListener("click", openAddProduct);
-// Impor CSV produk/stok; mendukung template barcode rokok.
-const csvBtn=$("#importProductsCsvBtn"),csvFile=$("#importProductsCsvFile");
-if(csvBtn&&csvFile){
- csvBtn.addEventListener("click",()=>csvFile.click());
- csvFile.addEventListener("change",async()=>{
-  const file=csvFile.files&&csvFile.files[0];if(!file)return;
-  try{
-   const text=(await file.text()).replace(/^\uFEFF/,"");const first=text.split(/\r?\n/)[0]||"";
-   const delim=(first.match(/;/g)||[]).length>(first.match(/,/g)||[]).length?";":",";
-   const parseLine=line=>{const out=[];let v="",q=false;for(let i=0;i<line.length;i++){const c=line[i];if(c==='"'&&q&&line[i+1]==='"'){v+='"';i++;}else if(c==='"')q=!q;else if(c===delim&&!q){out.push(v);v="";}else v+=c;}out.push(v);return out;};
-   const lines=text.split(/\r?\n/).filter(x=>x.trim());if(lines.length<2)throw Error("CSV kosong atau hanya berisi header.");
-   const h=parseLine(lines.shift()).map(x=>x.trim().toLowerCase().replace(/\s+/g,"_"));const ix=(...keys)=>h.findIndex(x=>keys.includes(x));
-   const val=(row,...keys)=>{const i=ix(...keys);return i<0?"":String(row[i]??"").trim();};
-   if(ix("nama","name","nama_barang","produk","product")<0)throw Error("Kolom nama wajib tidak ditemukan (nama/name).");
-   const number=(v,fb=0)=>{if(v==="")return fb;let x=String(v).trim().replace(/rp/ig,"").replace(/\s/g,"");if(x.includes(","))x=x.replace(/\./g,"").replace(",",".");else if((x.match(/\./g)||[]).length>1)x=x.replace(/\./g,"");const n=Number(x.replace(/[^\d.-]/g,""));return Number.isFinite(n)?n:fb;};
-   const rows=[];for(const line of lines){const a=parseLine(line),name=val(a,"nama","name","nama_barang","produk","product");if(!name)continue;const barcode=val(a,"barcode","ean","ean13"),sku=val(a,"sku","kode","kode_barang"),cat=val(a,"kategori","category")||"Rokok",unit=val(a,"satuan","unit")||"pcs",old=products.find(p=>(barcode&&p.barcode===barcode)||(sku&&p.sku===sku));rows.push({old,name,barcode,sku,cat,unit,price:number(val(a,"harga","harga_jual","price"),old?.price||0),cost:number(val(a,"modal","harga_modal","cost"),old?.cost||0),stock:number(val(a,"stok_fisik","stok","stock"),old?.stock||0),minStock:number(val(a,"stok_minimum","min_stock","minstock"),old?.minStock??8)});}
-   if(!rows.length)throw Error("Tidak ada baris produk yang memiliki nama.");
-   if(!confirm(`Impor ${rows.length} baris? Barcode/SKU cocok akan memperbarui produk; harga dan stok dari CSV diterapkan. Buat cadangan terlebih dahulu.`))return;
-   let added=0,updated=0;for(const r of rows){if(!categories.some(c=>c.toLowerCase()===r.cat.toLowerCase()))addCategory(r.cat);if(r.old){Object.assign(r.old,{name:r.name,barcode:r.barcode||r.old.barcode||null,sku:r.sku||r.old.sku,cat:r.cat,unit:r.unit,price:r.price,cost:r.cost,stock:r.stock,minStock:r.minStock});updated++;}else{products.push({id:"p"+(products.length+1+Math.floor(Math.random()*1000)),name:r.name,barcode:r.barcode||null,sku:r.sku||"",cat:r.cat,unit:r.unit,price:r.price,cost:r.cost,stock:r.stock,minStock:r.minStock,img:null});added++;}}
-   renderProducts();renderDashboard();if(typeof nsSave==="function")nsSave();toast(`Impor selesai: ${added} barang baru, ${updated} diperbarui.`);
-  }catch(e){toast("Impor CSV gagal: "+(e.message||e));}finally{csvFile.value="";}
- });
-}
+// Impor CSV produk/stok: pakai pratinjau aman yang sama dengan Pengaturan → "Impor CSV katalog"
+// (gabung, tidak menimpa, PIN, dan laporan konflik). Tombol lama tidak lagi menerapkan langsung.
+const importCsvBtn=$("#importProductsCsvBtn");
+if(importCsvBtn)importCsvBtn.addEventListener("click",()=>{
+ try{ openCSVImportPicker(); }catch(_){ toast("Impor CSV tidak dapat dibuka. Buka Pengaturan → Cadangan & Impor."); }
+});
 document.addEventListener("click", e => {
   const rs = e.target.closest("[data-restock]");
   if(rs){ e.stopPropagation(); openRestockModal(rs.dataset.restock); return; }
@@ -6297,6 +6323,286 @@ function renderStorage(){
   });
   const exportBtn = $("#bkExport"); if(exportBtn) exportBtn.onclick = downloadCSV;
 }
+
+/* ---------------- Sinkron stok dari HP (gabung opname, tanpa menimpa PC) ---------------- */
+try{ const __nxsStyle = document.createElement("style");
+  __nxsStyle.textContent = `.nxs-newlist{max-height:250px;overflow:auto;border:1px solid var(--line2);border-radius:12px;margin-top:8px}
+.nxs-newlist table{width:100%;border-collapse:collapse;font-size:12px}
+.nxs-newlist th{position:sticky;top:0;background:var(--surface2);text-align:left;padding:7px 9px;font-size:10px;letter-spacing:.7px;text-transform:uppercase;color:var(--muted);z-index:1;border-bottom:1px solid var(--line2)}
+.nxs-newlist th:nth-child(2),.nxs-newlist th:nth-child(3),.nxs-newlist th:nth-child(4){text-align:right}
+.nxs-newlist td{padding:5px 9px;border-top:1px solid var(--line2);vertical-align:middle}
+.nxs-newlist tbody tr:first-child td{border-top:none}
+.nxs-newlist td.nm{max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.nxs-newlist td.nm small{display:block;font-weight:400;color:var(--muted);font-size:10px;margin-top:1px}
+.nxs-newlist input{width:100%;box-sizing:border-box;padding:7px 8px;border:1px solid var(--line2);border-radius:8px;background:var(--surface2);font-size:12px;text-align:right;color:var(--ink)}
+.nxs-newlist input.nxs-missing{border-color:#f87171;background:#fef2f2;color:#b91c1c}`;
+  document.head.appendChild(__nxsStyle); }catch(_){}
+const nxsParseBackup = (function(){ // guard: shadowed name safety
+  return function(text, fileName){
+    const data = JSON.parse(text);
+    let st = data && (data.appState || data.state || data.data);
+    if(typeof st === "string"){ try{ st = JSON.parse(nsDecodeState(st)); }catch(_){} }
+    if(!st && data && typeof data === "object" && data.store && Array.isArray(data.products)) st = data;
+    if(!st && data && typeof data === "object"){
+      const bag = data.localStorage || data.localSettings || data.storage || data;
+      const oldRaw = bag && (bag[NSKEY] || bag["notaku-state-v2"] || bag["notaku-state-v1"]);
+      if(typeof oldRaw === "string"){ try{ st = JSON.parse(nsDecodeState(oldRaw)); }catch(_){} }
+    }
+    if(!st || typeof st !== "object" || !Array.isArray(st.products))
+      throw new Error(`“${fileName}” bukan cadangan Warung Berkah Jaya yang valid.`);
+    const stamp = Date.parse((data && data.exportedAt) || st.at || "") || 0;
+    return { fileName, stamp, products: st.products };
+  };
+})();
+function nxsItemKey(p){
+  const b = String((p && p.barcode) || "").trim(); if(b) return "bc:" + b;
+  const s = posNorm((p && p.sku) || ""); if(s) return "sku:" + s;
+  const n = posNorm((p && p.name) || "") + "|" + posNorm((p && p.unit) || "pcs");
+  return n === "|" ? "id:" + String((p && p.id) || "") : "nm:" + n;
+}
+function nxsBuildPlan(backups){
+  const ordered = backups.slice().sort((a,b) => (a.stamp - b.stamp) || String(a.fileName).localeCompare(String(b.fileName)));
+  const merged = new Map();
+  const hpConflicts = [];
+  let skippedRows = 0;
+  ordered.forEach(bk => {
+    const seenInFile = new Set();
+    bk.products.forEach(src => {
+      const name = posText(src && src.name, 180); if(!name){ skippedRows++; return; }
+      const key = nxsItemKey(src);
+      if(seenInFile.has(key)){ skippedRows++; return; }
+      seenInFile.add(key);
+      const price = posNumber(src.price, 0), cost = posNumber(src.cost, 0), stock = posNumber(src.stock, 0);
+      const item = {
+        name, cat: posText(src.cat || src.category, 80) || "Lainnya",
+        price: (Number.isFinite(price) && price >= 0) ? price : 0,
+        cost: (Number.isFinite(cost) && cost >= 0) ? cost : 0,
+        stock: (Number.isFinite(stock) && stock >= 0) ? stock : 0,
+        unit: posText(src.unit, 32) || "pcs",
+        barcode: posText(src.barcode, 64) || null,
+        sku: posText(src.sku, 80) || null,
+        minStock: posNumber(src.minStock, 8),
+        img: (typeof src.img === "string" && posSafeImage(src.img)) ? src.img : null
+      };
+      const cell = { file: bk.fileName, stamp: bk.stamp, stock: item.stock };
+      const prev = merged.get(key);
+      if(prev){
+        merged.set(key, { item, from: prev.from.concat([bk.fileName]), stocks: prev.stocks.concat([cell]) });
+      }else{
+        merged.set(key, { item, from: [bk.fileName], stocks: [cell] });
+      }
+    });
+  });
+  const pcByBarcode = new Map(), pcBySku = new Map(), pcByName = new Map();
+  products.forEach(p => {
+    if(p.barcode) pcByBarcode.set(String(p.barcode).trim(), p);
+    if(p.sku) pcBySku.set(posNorm(p.sku), p);
+    pcByName.set(posNorm(p.name) + "|" + posNorm(p.unit || "pcs"), p);
+  });
+  const plan = {
+    files: ordered.map(b => ({ fileName: b.fileName, count: (b.products || []).length, exportedAt: b.stamp ? new Date(b.stamp).toISOString() : null })),
+    add: [], match: [], hpConflicts, skippedRows, totalHp: merged.size
+  };
+  merged.forEach(entry => {
+    const it = entry.item;
+    it.sourceFiles = entry.from;
+    const newestFirst = entry.stocks.slice().sort((a,b) => b.stamp - a.stamp);
+    let hit = (it.barcode && pcByBarcode.get(it.barcode))
+      || (it.sku && pcBySku.get(posNorm(it.sku)))
+      || pcByName.get(posNorm(it.name) + "|" + posNorm(it.unit)) || null;
+    if(hit){
+      const pcStock = posNumber(hit.stock, 0);
+      // Nilai yang sama dengan PC dianggap belum dihitung ulang di HP itu;
+      // hanya nilai yang BERBEDA dari PC yang dianggap hasil opname.
+      const changed = newestFirst.filter(c => Number(c.stock) !== Number(pcStock));
+      let decided = pcStock;
+      if(changed.length === 1) decided = changed[0].stock;
+      else if(changed.length > 1){
+        decided = changed[0].stock; // file terbaru menang
+        const distinct = new Set(changed.map(c => Number(c.stock)));
+        if(distinct.size > 1){
+          hpConflicts.push({ name: it.name, olderFile: changed[changed.length - 1].file, olderStock: changed[changed.length - 1].stock, newerFile: changed[0].file, newerStock: changed[0].stock });
+        }
+      }
+      plan.match.push({ item: it, pc: hit, pcStock, hpStock: decided });
+    }else{
+      const decided = newestFirst[0].stock;
+      const distinct = new Set(newestFirst.map(c => Number(c.stock)));
+      if(distinct.size > 1){
+        hpConflicts.push({ name: it.name, olderFile: newestFirst[newestFirst.length - 1].file, olderStock: newestFirst[newestFirst.length - 1].stock, newerFile: newestFirst[0].file, newerStock: newestFirst[0].stock });
+      }
+      it.stock = decided;
+      plan.add.push(it);
+    }
+  });
+  return plan;
+}
+function nxsShowPreview(plan){
+  const applyChecked = () => !!(document.getElementById("nxSyncApplyStock") || {}).checked;
+  const fileRows = plan.files.map((f,i) => `<div class="detail-row"><span>File HP ${i + 1}</span><b>${posEscapeHtml(f.fileName)} · ${posCount(f.count)} barang${f.exportedAt ? " · dicadangkan " + new Date(f.exportedAt).toLocaleDateString("id-ID",{day:"numeric",month:"short",year:"numeric"}) : ""}</b></div>`).join("");
+  const priceless = plan.add.filter(p => !(Number(p.price) > 0)).length;
+  const newListHtml = plan.add.length ? `
+    <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:12px 2px 5px">
+      <b style="font-size:10.5px;letter-spacing:.7px;text-transform:uppercase;color:var(--muted)">Harga barang baru (${posCount(plan.add.length)}) — bisa diketik di sini</b>
+      <span style="font-size:10.5px;color:var(--muted)">${priceless ? posCount(priceless) + ' belum ada harga' : 'semua punya harga dari HP'}</span>
+    </div>
+    <div class="nxs-newlist"><table>
+      <thead><tr><th>Barang</th><th style="width:112px">Harga jual</th><th style="width:112px">Modal</th><th style="width:52px">Stok</th></tr></thead>
+      <tbody>${plan.add.map((p, i) => `<tr>
+        <td class="nm" title="${posEscapeHtml(p.name)}">${posEscapeHtml(p.name)}<small>${posEscapeHtml(p.unit || "pcs")}${p.cat ? " · " + posEscapeHtml(p.cat) : ""}</small></td>
+        <td><input class="nxs-price${Number(p.price) > 0 ? "" : " nxs-missing"}" data-i="${i}" type="number" min="0" step="100" inputmode="numeric" placeholder="0" value="${Number(p.price) > 0 ? p.price : ""}" aria-label="Harga jual ${posEscapeHtml(p.name)}"></td>
+        <td><input class="nxs-cost" data-i="${i}" type="number" min="0" step="100" inputmode="numeric" placeholder="0" value="${Number(p.cost) > 0 ? p.cost : ""}" aria-label="Modal ${posEscapeHtml(p.name)}"></td>
+        <td style="text-align:right;font-weight:700;color:var(--ink2)">${posCount(p.stock)}</td>
+      </tr>`).join("")}</tbody>
+    </table></div>
+    <div class="hint" style="margin-top:6px;color:var(--muted)">Harga dari HP dipakai apa adanya; ketik angka lain untuk mengubahnya sebelum digabung. Kosongkan untuk memakai harga dari HP; isi <b>0</b> untuk Rp0 (barang masuk sebagai “perlu diisi harganya”).</div>` : "";
+  const updCount = plan.match.filter(m => Number(m.hpStock) !== Number(m.pcStock)).length;
+  const conflictRows = plan.hpConflicts.slice(0, 6).map(c => posEscapeHtml(`${c.name}: ${c.olderFile}=${c.olderStock} → ${c.newerFile}=${c.newerStock} (yang baru dipakai)`)).join("<br>");
+  $("#modalRoot").innerHTML = `<div class="overlay"><div class="sheet" style="max-width:680px">
+    <div class="sheet-head"><div><h3>Pratinjau sinkron stok dari HP</h3><p>${plan.files.length} file cadangan · mode gabung, tidak menghapus apapun</p></div>
+      <button class="icon-btn" data-close-modal aria-label="Tutup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="sheet-body">
+      <div class="detail-rows" style="margin:2px 2px 14px">${fileRows}</div>
+      <div class="detail-rows">
+        <div class="detail-row"><span>Barang baru (belum ada di PC)</span><b>${posCount(plan.add.length)} akan ditambahkan</b></div>
+        <div class="detail-row"><span>Barang sudah ada di PC</span><b>${posCount(plan.match.length)} cocok · ${posCount(updCount)} stok berbeda</b></div>
+        <div class="detail-row"><span>Berselisih antar file HP</span><b>${posCount(plan.hpConflicts.length)}${plan.hpConflicts.length ? " · file terbaru menang bila perbarui stok dicentang" : ""}</b></div>
+        ${plan.skippedRows ? `<div class="detail-row"><span>Baris tidak terbaca</span><b>${posCount(plan.skippedRows)} baris dilewati</b></div>` : ""}
+      </div>
+      ${newListHtml}
+      ${updCount ? `<div class="hint" style="margin-top:8px;color:var(--muted)">Stok PC untuk barang yang cocok <b>tidak berubah</b>, kecuali opsi “Ikut perbarui stok” di layar sebelumnya dicentang. Angka yang sama dengan PC dianggap belum dihitung ulang di HP tersebut; hanya angka yang berbeda yang dipakai.</div>` : `<div class="hint" style="margin-top:8px;color:var(--muted)">Stok PC dan HP sama — tidak ada stok yang perlu diubah.</div>`}
+      ${conflictRows ? `<div class="hint" style="margin-top:8px;color:#dc2626"><b>Selisih antar HP (maks. 6):</b><br>${conflictRows}</div>` : ""}
+    </div>
+    <div class="sheet-foot"><button class="btn" data-close-modal>Batal</button><button class="btn btn-primary" id="nxsSyncCommit" ${(plan.add.length || plan.match.length) ? "" : "disabled"}>Gabungkan${plan.add.length ? ` ${posCount(plan.add.length)} barang baru` : ""}${$("#nxSyncApplyStock") && $("#nxSyncApplyStock").checked ? ` + perbarui stok` : ""}</button></div>
+  </div></div>`;
+  const btn = document.getElementById("nxsSyncCommit");
+  if(btn) btn.onclick = () => { nxsApplyPriceEdits(plan); requirePin({ title:"Sinkron stok dari HP", desc:"Tambahkan barang baru dari cadangan HP. Data nota dan harga di PC tidak diubah.", danger:false }, () => nxsCommit(plan)); };
+}
+function nxsApplyPriceEdits(plan){
+  if(!plan || !Array.isArray(plan.add)) return;
+  for(let i = 0; i < plan.add.length; i++){
+    const pe = document.querySelector('#modalRoot .nxs-price[data-i="' + i + '"]');
+    const ce = document.querySelector('#modalRoot .nxs-cost[data-i="' + i + '"]');
+    if(pe && pe.value !== ""){
+      const v = Number(pe.value);
+      if(Number.isFinite(v) && v >= 0) plan.add[i].price = v;
+    }
+    if(ce && ce.value !== ""){
+      const v = Number(ce.value);
+      if(Number.isFinite(v) && v >= 0) plan.add[i].cost = v;
+    }
+  }
+}
+function nxsCommit(plan){
+  const applyStock = !!($("#nxSyncApplyStock") && $("#nxSyncApplyStock").checked);
+  const snapshot = (() => { const s = { ns: undefined, cats: undefined };
+    try{ s.ns = localStorage.getItem(NSKEY); }catch(_){}
+    try{ s.cats = localStorage.getItem(CATS_KEY); }catch(_){}
+    return s; })();
+  try{
+    const used = new Set(products.map(p => String(p.id)));
+    const byBarcode = new Map(), bySku = new Map();
+    products.forEach(p => { if(p.barcode) byBarcode.set(String(p.barcode).trim(), p); if(p.sku) bySku.set(posNorm(p.sku), p); });
+    const nextCats = categories.slice();
+    const ensureCat = name => { const n = posText(name, 80); if(n && !nextCats.some(c => posNorm(c) === posNorm(n))) nextCats.push(n); return n || "Lainnya"; };
+    const newItems = [];
+    const conflicts = [];
+    plan.add.forEach((c, i) => {
+      const barcode = (c.barcode || "").trim(), skuKey = c.sku ? posNorm(c.sku) : "";
+      const clash = (barcode && byBarcode.get(barcode)) || (skuKey && bySku.get(skuKey)) || null;
+      if(clash){ conflicts.push({ name: c.name, ref: barcode || c.sku, reason: `Barcode/SKU sudah dipakai “${clash.name}”` }); return; }
+      let id = "pI-" + Date.now().toString(36) + "-" + i;
+      while(used.has(id)) id += "x";
+      used.add(id);
+      const cat = ensureCat(c.cat);
+      const item = { id, name: c.name, cat, barcode: barcode || null, sku: c.sku || null,
+        price: c.price, cost: c.cost || 0, stock: c.stock || 0, unit: c.unit || "pcs",
+        minStock: (c.minStock == null ? 8 : c.minStock), img: c.img || null, active: c.price > 0, isDemo: false, needsPricing: c.price <= 0 };
+      newItems.push(item);
+      if(barcode) byBarcode.set(barcode, item);
+      if(skuKey) bySku.set(skuKey, item);
+    });
+    let updated = 0;
+    let nextProducts = products.slice();
+    if(applyStock){
+      const target = new Map();
+      plan.match.forEach(m => { if(m.pc && Number(m.hpStock) !== Number(m.pcStock)) target.set(String(m.pc.id), posNumber(m.hpStock, m.pcStock)); });
+      nextProducts = nextProducts.map(p => {
+        const nv = target.get(String(p.id));
+        if(nv == null) return p;
+        updated++;
+        return Object.assign({}, p, { stock: nv });
+      });
+    }
+    const mergedProducts = nextProducts.concat(newItems);
+    const state = Object.assign({}, nsCollect(), { products: mergedProducts, categories: nextCats.slice(), at: Date.now() });
+    try{
+      localStorage.setItem(CATS_KEY, JSON.stringify(nextCats));
+      localStorage.setItem(NSKEY, nsEncodeState(state));
+    }catch(error){
+      try{ if(snapshot.cats == null) localStorage.removeItem(CATS_KEY); else localStorage.setItem(CATS_KEY, snapshot.cats); }catch(_){}
+      try{ if(snapshot.ns == null) localStorage.removeItem(NSKEY); else localStorage.setItem(NSKEY, snapshot.ns); }catch(_){}
+      throw error;
+    }
+    nsSetArr(products, mergedProducts);
+    categories = nextCats;
+    nsDirty = false;
+    try{ logActivity("impor", `Sinkron stok HP · ${newItems.length} barang baru${applyStock ? ", " + updated + " stok diperbarui" : ""}`); }catch(_){}
+    try{ nsSave(); }catch(_){}
+    try{ renderDashboard(); renderInvoices(); renderNewInvoice(); renderProducts(); renderCustomers(); renderReports(); renderKasirTiles(); renderStorage(); }catch(_){}
+    closeModal();
+    nxsResultModal({ added: newItems.length, updated, conflicts, applyStock }, plan);
+  }catch(error){
+    const quota = error && (error.name === "QuotaExceededError" || /quota|storage/i.test(String(error.message || "")));
+    toast(quota ? "Ruang penyimpanan browser tidak cukup. Data sebelumnya tetap dipertahankan." : "Sinkron gagal. Data sebelumnya tetap dipertahankan.");
+  }
+}
+function nxsResultModal(r, plan){
+  const conf = r.conflicts || [];
+  const confHtml = conf.length ? `<div class="hint" style="margin-top:10px;color:#dc2626"><b>Konflik (maks. 6 dari ${posCount(conf.length)}):</b><br>${conf.slice(0,6).map(c => posEscapeHtml(`${c.name}: ${c.reason}`)).join("<br>")}</div>` : "";
+  $("#modalRoot").innerHTML = `<div class="overlay"><div class="sheet" style="max-width:620px">
+    <div class="sheet-head"><div><h3>Sinkron selesai</h3><p>Barang dari HP digabungkan ke komputer</p></div>
+      <button class="icon-btn" data-close-modal><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="sheet-body">
+      <div class="detail-rows">
+        <div class="detail-row"><span>Barang baru ditambahkan</span><b>${posCount(r.added)}</b></div>
+        <div class="detail-row"><span>Stok diperbarui (opname)</span><b>${r.applyStock ? posCount(r.updated) : "tidak diubah (opsi tidak dicentang)"}</b></div>
+        <div class="detail-row"><span>Konflik dilewati</span><b>${posCount(conf.length)}</b></div>
+        <div class="detail-row"><span>Sumber</span><b>${plan.files.map(f => posEscapeHtml(f.fileName)).join(", ")}</b></div>
+      </div>
+      ${confHtml}
+      <div class="hint" style="margin-top:12px;color:var(--muted)">Nota, harga, dan pelanggan di komputer tidak berubah. Tetap unduh cadangan JSON secara berkala.</div>
+    </div>
+    <div class="sheet-foot"><button class="btn btn-primary" data-close-modal>Selesai</button></div>
+  </div></div>`;
+  toast(`Sinkron selesai · ${posCount(r.added)} barang ditambahkan`);
+}
+/* picker wiring */
+(function(){
+  const pickBtn = document.getElementById("nxSyncPickBtn"), fileInput = document.getElementById("nxSyncFiles");
+  if(pickBtn && fileInput){
+    pickBtn.addEventListener("click", () => fileInput.click());
+    fileInput.addEventListener("change", async () => {
+      const files = Array.from(fileInput.files || []);
+      fileInput.value = "";
+      if(!files.length) return;
+      if(files.some(f => f.size > 50 * 1024 * 1024)){ toast("File cadangan terlalu besar (maks. 50 MB)."); return; }
+      try{
+        const backups = await Promise.all(files.map(f => new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error("File tidak dapat dibaca."));
+          reader.onload = () => { try{ resolve(nxsParseBackup(String(reader.result || ""), f.name)); }catch(error){ reject(error); } };
+          reader.readAsText(f, "UTF-8");
+        })));
+        const seen = new Set(); const unique = [];
+        backups.forEach(b => { const k = b.fileName + "|" + b.stamp + "|" + b.products.length; if(!seen.has(k)){ seen.add(k); unique.push(b); } });
+        if(unique.length < backups.length) toast("Ada file cadangan yang sama dipilih lebih dari sekali — diproses satu kali.");
+        nxsShowPreview(nxsBuildPlan(unique));
+      }catch(error){ toast(((error && error.message) || "Cadangan tidak dapat diproses.") + " Data tidak berubah."); }
+    });
+  }
+})();
+
 /* Import adapter for the Warung POS JSON backup format.
    This file is inserted inside the PWA's main IIFE by build.py. */
 function posClone(value){
@@ -7064,6 +7370,8 @@ function showCSVImportPreview(plan){
         <div class="detail-row"><span>Harga modal</span><b>${posCount(s.missingCost)} kosong · ditandai belum diisi</b></div>
         <div class="detail-row"><span>Stok</span><b>${posCount(s.zeroStock)} baris bernilai 0 · stok kosong ${posCount(s.missingStock)}</b></div>
         <div class="detail-row"><span>Kolom lain</span><b>${(plan.extraColumns||[]).map(posEscapeHtml).join(", ")||"Tidak ada"} · nilai mentah tetap disimpan</b></div>
+        ${((plan.archive&&plan.archive.invalidRows)||[]).length?`<div class="hint" style="margin-top:10px;color:#dc2626"><b>Baris ditolak (maks. 6, dari ${posCount(plan.archive.invalidRows.length)}):</b><br>${plan.archive.invalidRows.slice(0,6).map(r=>posEscapeHtml(`Baris ${r.rowNumber}: ${r.reason}`)).join("<br>")}</div>`:""}
+        ${((plan.archive&&plan.archive.duplicateRows)||[]).length?`<div class="hint" style="margin-top:8px;color:var(--muted)"><b>Duplikat di CSV (maks. 6):</b><br>${plan.archive.duplicateRows.slice(0,6).map(r=>posEscapeHtml(`Baris ${r.rowNumber}: ${r.reason}`)).join("<br>")}</div>`:""}
       </div>
       ${(s.missingPrice||s.missingCost)?`<div class="info-note" style="margin-bottom:12px"><span>CSV ini belum menyediakan harga jual/modal untuk sebagian produk. Harga jual kosong akan menjadi Rp 0 dan produk tidak dapat dijual sampai harga diisi lalu status Aktif dijual diaktifkan. File sumber tidak diubah.</span></div>`:""}
       <div class="hint" id="csvImportModeHelp">${modeDetails} Baris valid akan digabungkan saja.</div>
