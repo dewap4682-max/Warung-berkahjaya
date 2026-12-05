@@ -2871,7 +2871,7 @@ function shiftOpenModal(){
       <div class="info-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.01"/></svg><span>Semua nota <b>Tunai</b> setelah buka shift otomatis masuk perhitungan kas shift ini. Laporan harian akan terisi otomatis.</span></div>
     </div>
     <div class="sheet-foot" style="display:flex;gap:8px;padding:12px 16px"><button class="btn" data-close-modal>Batal</button><button class="btn btn-primary" id="shiftOpenConfirm" style="flex:1">Buka Shift</button></div>`;
-  showSheet(html);
+  $("#modalRoot").innerHTML = `<div class="overlay"><div class="sheet" style="max-width:520px">${html}</div></div>`;
   setTimeout(()=>{$("#shiftOpenCash")?.focus(); $("#shiftOpenCash")?.select();},60);
   $("#shiftOpenConfirm").addEventListener("click", ()=>{
     const cash = Math.max(0, parseFloat($("#shiftOpenCash").value)||0);
@@ -2909,7 +2909,7 @@ function shiftCloseModal(){
       <div class="field"><label>Catatan tutup shift (opsional)</label><input class="input" id="shiftCloseNote" type="text" maxlength="80" placeholder="cth: setoran ke pemilik, selisih kembalian"></div>
     </div>
     <div class="sheet-foot" style="display:flex;gap:8px;padding:12px 16px"><button class="btn" data-close-modal>Batal</button><button class="btn btn-primary" id="shiftCloseConfirm" style="flex:1">Sinkronkan &amp; Tutup Shift</button></div>`;
-  showSheet(html);
+  $("#modalRoot").innerHTML = `<div class="overlay"><div class="sheet" style="max-width:560px">${html}</div></div>`;
   const actualEl = $("#shiftActualCash");
   const diffBox = $("#shiftDiffBox");
   const updateDiff = ()=>{
@@ -2956,7 +2956,7 @@ function shiftHistoryModal(){
       <table style="width:100%;font-size:12px"><thead><tr><th>Tanggal / Kasir</th><th>Buka / Tutup</th><th style="text-align:right">Awal</th><th style="text-align:right">Sistem</th><th style="text-align:right">Fisik</th><th style="text-align:right">Selisih</th></tr></thead><tbody>${rows}</tbody></table>
     </div>
     <div class="sheet-foot" style="display:flex;gap:8px;padding:12px 16px"><button class="btn" data-close-modal>Tutup</button><button class="btn btn-soft" id="shiftExportBtn">Unduh CSV</button></div>`;
-  showSheet(html);
+  $("#modalRoot").innerHTML = `<div class="overlay"><div class="sheet" style="max-width:720px">${html}</div></div>`;
   $("#shiftExportBtn")?.addEventListener("click", ()=>{
     const header = ["tanggal","buka","tutup","kasir","openingCash","expectedCash","actualCash","difference","note"];
     const lines = [header.join(",")].concat(shifts.map(s=> [s.date, new Date(s.openAt).toISOString(), s.closeAt?new Date(s.closeAt).toISOString():"", (s.cashier||"").replace(/,/g," "), s.openingCash, s.expectedCash, s.actualCash??"", s.difference??"", (s.note||"").replace(/,/g," ")].join(",")));
