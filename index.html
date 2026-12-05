@@ -1312,6 +1312,27 @@ img[hidden]{display:none!important}
   }
   .sidebar{-webkit-app-region: no-drag; app-region: no-drag}
 }
+
+/* ===== SHIFT (Buka/Tutup Kasir) — v2.2.0 ===== */
+.shift-card{margin:14px 0;border-radius:18px;border:1.5px solid var(--line);background:var(--card);overflow:hidden;box-shadow:0 8px 24px rgba(20,10,40,.07)}
+.shift-card-head{display:flex;align-items:center;gap:12px;padding:14px 16px;background:linear-gradient(135deg,#f5f3ff 0%,#ede9fe 100%)}
+.shift-card-head .ico{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:#4f46e5;color:#fff;flex:none}
+.shift-card-head .ico svg{width:20px;height:20px}
+.shift-card-body{padding:16px;display:flex;flex-direction:column;gap:12px}
+.shift-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+@media(max-width:720px){.shift-grid{grid-template-columns:1fr}}
+.shift-kpi{background:var(--surface2);border-radius:12px;padding:10px 12px}
+.shift-kpi .lbl{font-size:10px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--muted)}
+.shift-kpi .val{font-size:17px;font-weight:900;margin-top:2px}
+.shift-kpi .hint{font-size:11px;color:var(--muted);margin-top:2px}
+.shift-actions{display:flex;gap:8px;flex-wrap:wrap}
+.shift-banner{margin:14px 0;padding:12px 14px;border-radius:14px;display:flex;align-items:center;gap:10px;font-size:12.5px;line-height:1.5}
+.shift-banner.warn{background:#fef3c7;border:1px solid #f59e0b;color:#92400e}
+.shift-banner.ok{background:#ecfdf5;border:1px solid #10b981;color:#065f46}
+.shift-banner.info{background:#eff6ff;border:1px solid #60a5fa;color:#1e3a8a}
+.shift-modal .field input[type=number]{font-size:15px;font-weight:700}
+.dark .shift-card-head{background:linear-gradient(135deg,#1e1b4b 0%,#2e1065 100%)}
+
 </style>
 <script src="./lz-string.min.js"></script>
 <script src="./zxing.min.js"></script>
@@ -1570,6 +1591,9 @@ img[hidden]{display:none!important}
             </button>
           </div>
         </div>
+
+        <div id="shiftCard"></div>
+        <div id="dailyReportAlert"></div>
 
         <div class="stats" id="statCards"></div>
 
@@ -2450,7 +2474,7 @@ img[hidden]{display:none!important}
                   </div>
                   <div>
                     <b>Notaku</b>
-                    <span>Versi 2.1.0 (build 20261202) · 29,5 MB</span>
+                    <span>Versi 2.2.0 (build 20261205) · 29,5 MB</span>
                     <div style="display:flex;gap:6px;margin-top:5px">
                       <span class="badge ok">Terbaru</span>
                       <span class="badge mute no-dot">Android 7.0+</span>
@@ -2458,13 +2482,17 @@ img[hidden]{display:none!important}
                   </div>
                 </div>
                 <div class="detail-rows">
-                  <div class="detail-row"><span>Tanggal rilis</span><b>2 Desember 2026</b></div>
+                  <div class="detail-row"><span>Tanggal rilis</span><b>5 Desember 2026</b></div>
                   <div class="detail-row"><span>Pengembang</span><b>Canggih Software · Surakarta</b></div>
                   <div class="detail-row"><span>Dukungan</span><b>Bolangcrop · 0813-9239-9300</b></div>
                   <div class="detail-row"><span>Data contoh (demo)</span><b id="demoInfoRow">—</b></div>
                 </div>
                 <div style="margin:16px 0 8px;font-size:11px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;color:var(--muted)">Yang baru di versi ini</div>
                 <div class="changelog">
+                  <div class="cl">
+                    <span class="vtag">2.2.0</span>
+                    <div><b>Shift Kasir — Buka/Tutup &amp; Sinkron Laci</b><ul><li>Kartu Shift di Dashboard: Buka Shift (uang awal laci) → Kasir → Tutup Shift &amp; hitung uang fisik</li><li>Sinkron otomatis: sistem hitung <b>harusnya di laci = saldo awal + semua nota Tunai shift ini</b> — bandingkan dengan uang fisik, selisih dicatat</li><li>Laporan harian: banner “Belum masuk” jika 0 nota hari ini, “Sudah masuk” jika ada transaksi — sinkron dengan shift</li><li>Riwayat Shift (30 terakhir) + ekspor CSV, log selisih di Log Aktivitas</li></ul></div>
+                  </div>
                   <div class="cl">
                     <span class="vtag">2.1.0</span>
                     <div><b>Sinkron stok dari HP</b><ul><li>Menu baru Pengaturan → Sinkron Stok HP: gabungkan opname stok dari 1–2 HP (file cadangan JSON)</li><li>Barang yang belum ada di PC ditambahkan; stok PC tidak diubah kecuali opsi "Ikut perbarui stok PC" dicentang</li><li>Berselisih antar HP: file terbaru yang dipakai, ditampilkan di pratinjau</li><li>Harga jual &amp; modal barang baru bisa diketik langsung di pratinjau sebelum digabung (kosong = pakai harga dari HP, 0 = Rp0)</li><li>Nota, harga, pelanggan, dan rekening tidak ikut berubah</li></ul></div>
@@ -2783,6 +2811,234 @@ let demoWiped = false;
 let salesmen = [];
 let sourcePOSArchives = [];
 let sourceCSVArchives = [];
+
+/* ================= SHIFT (Buka/Tutup Kasir) — v2.2.0 ================= */
+const SHIFT_KEY = "wbj-notaku-shifts-v1";
+let shifts = [];
+try{ const _sr = localStorage.getItem(SHIFT_KEY); if(_sr){ const _a = JSON.parse(_sr); if(Array.isArray(_a)) shifts = _a; } }catch(_){}
+function shiftSave(){ try{ localStorage.setItem(SHIFT_KEY, JSON.stringify(shifts)); }catch(_){} try{ nsSave(); }catch(_){} }
+function shiftGetOpen(){ return shifts.find(s=>s.status==="open") || null; }
+function shiftGetLastClosed(){ for(let i=shifts.length-1;i>=0;i--) if(shifts[i].status==="closed") return shifts[i]; return null; }
+function shiftGetToday(){ const d=TODAY; return shifts.filter(s=>s.date===d); }
+function shiftCalcExpected(shift){
+  if(!shift) return 0;
+  const from = shift.openAt || 0;
+  const to = shift.closeAt || Date.now();
+  let sum = 0;
+  for(const inv of invoices){
+    const ts = inv.createdAt || (inv.date ? new Date(inv.date+"T00:00:00").getTime() : 0);
+    // fallback: jika invoice tanpa createdAt, pakai tanggal
+    let inWindow = false;
+    if(inv.createdAt) inWindow = ts >= from && ts <= to;
+    else inWindow = inv.date === shift.date;
+    if(!inWindow) continue;
+    if(inv.method === "Tunai" && inv.status === "lunas") sum += invTotal(inv);
+    // Kredit yang lunas via pembayaran tunai juga dihitung? cek paid
+    if(Array.isArray(inv.paid)){
+      for(const p of inv.paid){
+        const pts = p.date ? new Date(p.date+"T00:00:00").getTime() : 0;
+        const pInWindow = p.via==="Tunai" ? (p.ts ? (p.ts>=from && p.ts<=to) : (p.date===shift.date)) : false;
+        if(pInWindow && inv.method!=="Tunai") sum += Number(p.amount)||0;
+      }
+    }
+  }
+  return (Number(shift.openingCash)||0) + sum;
+}
+function shiftCalcStats(shift){
+  if(!shift) return {count:0, total:0, expected:0};
+  const from = shift.openAt||0, to = shift.closeAt||Date.now();
+  let count=0, total=0;
+  for(const inv of invoices){
+    const ts = inv.createdAt || 0;
+    let inWin = inv.createdAt ? (ts>=from && ts<=to) : (inv.date===shift.date);
+    if(!inWin) continue;
+    count++; total += invTotal(inv);
+  }
+  const expected = shiftCalcExpected(shift);
+  return {count, total, expected};
+}
+function shiftOpenModal(){
+  const today = TODAY;
+  const open = shiftGetOpen();
+  if(open){ toast("Shift masih terbuka sejak "+new Date(open.openAt).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"})+" — tutup dulu"); return; }
+  const last = shiftGetLastClosed();
+  const suggest = last && typeof last.actualCash==="number" ? last.actualCash : 0;
+  const html = `<div class="sheet-head"><h3>Buka Shift Kasir</h3><p>Tanggal ${today} · uang awal di laci akan jadi modal kas</p></div>
+    <div class="sheet-body shift-modal" style="display:flex;flex-direction:column;gap:12px;padding:16px">
+      <div class="field"><label>Uang awal di laci (Rp)</label><input class="input" id="shiftOpenCash" type="number" min="0" step="1000" value="${suggest}" placeholder="0" autofocus></div>
+      <div class="field"><label>Catatan (opsional)</label><input class="input" id="shiftOpenNote" type="text" maxlength="80" placeholder="cth: shift pagi — kasir Ani"></div>
+      <div class="field"><label>Kasir / penanggung jawab</label><input class="input" id="shiftOpenCashier" type="text" maxlength="40" placeholder="${(store.owner||'').replace(/"/g,'&quot;')}" value="${(store.owner||'').replace(/"/g,'&quot;')}"></div>
+      <div class="info-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.01"/></svg><span>Semua nota <b>Tunai</b> setelah buka shift otomatis masuk perhitungan kas shift ini. Laporan harian akan terisi otomatis.</span></div>
+    </div>
+    <div class="sheet-foot" style="display:flex;gap:8px;padding:12px 16px"><button class="btn" data-close-modal>Batal</button><button class="btn btn-primary" id="shiftOpenConfirm" style="flex:1">Buka Shift</button></div>`;
+  showSheet(html);
+  setTimeout(()=>{$("#shiftOpenCash")?.focus(); $("#shiftOpenCash")?.select();},60);
+  $("#shiftOpenConfirm").addEventListener("click", ()=>{
+    const cash = Math.max(0, parseFloat($("#shiftOpenCash").value)||0);
+    const note = ($("#shiftOpenNote").value||"").trim();
+    const cashier = ($("#shiftOpenCashier").value||"").trim() || store.owner || "Kasir";
+    const now = Date.now();
+    const rec = { id:"SHIFT-"+today+"-"+String(now).slice(-6), date:today, openAt:now, closeAt:null, openingCash:cash, expectedCash:cash, actualCash:null, difference:0, note, cashier, status:"open" };
+    shifts.push(rec);
+    shiftSave();
+    logActivity("shift", `Buka shift ${today} · saldo awal ${fmt(cash)} · ${cashier}`);
+    closeModal();
+    renderDashboard(); renderShiftCard();
+    toast("Shift dibuka · saldo awal "+fmt(cash));
+  });
+}
+function shiftCloseModal(){
+  const open = shiftGetOpen();
+  if(!open){ toast("Tidak ada shift terbuka"); return; }
+  const expected = shiftCalcExpected(open);
+  const stats = shiftCalcStats(open);
+  const durMs = Date.now() - open.openAt;
+  const durH = Math.floor(durMs/3600000), durM = Math.floor((durMs%3600000)/60000);
+  const html = `<div class="sheet-head"><h3>Tutup Shift &amp; Sinkronkan Laci</h3><p>Shift dibuka ${new Date(open.openAt).toLocaleString("id-ID",{dateStyle:"medium", timeStyle:"short"})} · ${durH}j ${durM}m lalu</p></div>
+    <div class="sheet-body shift-modal" style="display:flex;flex-direction:column;gap:12px;padding:16px">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div class="shift-kpi"><div class="lbl">Saldo awal</div><div class="val">${fmt(open.openingCash)}</div></div>
+        <div class="shift-kpi"><div class="lbl">Uang sistem (harusnya di laci)</div><div class="val" id="shiftExpectedVal">${fmt(expected)}</div><div class="hint">${stats.count} nota · omzet ${fmt(stats.total)}</div></div>
+      </div>
+      <div style="background:var(--surface2);border-radius:12px;padding:12px;display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:11px">
+        <div><span style="color:var(--muted)">Tunai masuk (shift ini)</span><br><b>${fmt(expected - (Number(open.openingCash)||0))}</b></div>
+        <div><span style="color:var(--muted)">Rumus</span><br><b style="font-size:10px">Saldo awal + total nota Tunai</b></div>
+      </div>
+      <div class="field"><label>Hitung uang fisik di laci (Rp) — sinkronkan dengan sistem</label><input class="input" id="shiftActualCash" type="number" min="0" step="500" placeholder="Hitung semua uang di laci lalu isi di sini" autofocus></div>
+      <div id="shiftDiffBox" style="display:none;padding:10px 12px;border-radius:12px;font-size:12px;line-height:1.5"></div>
+      <div class="field"><label>Catatan tutup shift (opsional)</label><input class="input" id="shiftCloseNote" type="text" maxlength="80" placeholder="cth: setoran ke pemilik, selisih kembalian"></div>
+    </div>
+    <div class="sheet-foot" style="display:flex;gap:8px;padding:12px 16px"><button class="btn" data-close-modal>Batal</button><button class="btn btn-primary" id="shiftCloseConfirm" style="flex:1">Sinkronkan &amp; Tutup Shift</button></div>`;
+  showSheet(html);
+  const actualEl = $("#shiftActualCash");
+  const diffBox = $("#shiftDiffBox");
+  const updateDiff = ()=>{
+    const actual = parseFloat(actualEl.value);
+    if(!isFinite(actual) || actualEl.value===""){ diffBox.style.display="none"; return; }
+    const diff = Math.round(actual - expected);
+    const cls = diff===0 ? "background:#ecfdf5;border:1px solid #10b981;color:#065f46" : diff>0 ? "background:#eff6ff;border:1px solid #60a5fa;color:#1e3a8a" : "background:#fef2f2;border:1px solid #f87171;color:#991b1b";
+    const icon = diff===0 ? "✅" : diff>0 ? "📈" : "⚠️";
+    diffBox.style.cssText = "display:block;padding:10px 12px;border-radius:12px;font-size:12px;line-height:1.5;"+cls;
+    diffBox.innerHTML = diff===0 ? `${icon} <b>Pas!</b> Uang fisik sama dengan sistem (${fmt(expected)}). Siap tutup shift.` : diff>0 ? `${icon} <b>Lebih ${fmt(Math.abs(diff))}</b> — uang fisik lebih banyak dari sistem. Selisih akan dicatat sebagai kelebihan.` : `${icon} <b>Kurang ${fmt(Math.abs(diff))}</b> — uang fisik kurang dari sistem. Periksa kembalian / nota. Selisih akan dicatat.`;
+  };
+  actualEl.addEventListener("input", updateDiff);
+  setTimeout(()=>actualEl.focus(),60);
+  $("#shiftCloseConfirm").addEventListener("click", ()=>{
+    const raw = actualEl.value.trim();
+    if(raw===""){ toast("Isi dulu uang fisik hasil hitung laci"); actualEl.focus(); return; }
+    const actual = Math.max(0, parseFloat(raw)||0);
+    const diff = Math.round(actual - expected);
+    const note = ($("#shiftCloseNote").value||"").trim();
+    open.closeAt = Date.now(); open.actualCash = actual; open.expectedCash = expected; open.difference = diff; open.status="closed"; open.closeNote = note;
+    shiftSave();
+    const msg = diff===0 ? "pas" : diff>0 ? "lebih "+fmt(diff) : "kurang "+fmt(Math.abs(diff));
+    logActivity("shift", `Tutup shift ${open.date} · sistem ${fmt(expected)} · fisik ${fmt(actual)} · selisih ${msg}`);
+    if(diff!==0) logActivity("kas", `Selisih kas ${fmt(diff)} pada tutup shift ${open.date} — dicatat untuk sinkronisasi`);
+    closeModal();
+    renderDashboard(); renderShiftCard();
+    // toast sinkron
+    if(diff===0) toast("Shift ditutup · uang laci pas "+fmt(actual));
+    else toast(`Shift ditutup · selisih ${diff>0?"+":""}${fmt(diff)} — sudah disinkronkan`);
+    // tawarkan lihat laporan
+    setTimeout(()=>{ if(confirm("Shift ditutup. Lihat Laporan Harian?")) go("reports"); }, 400);
+  });
+}
+function shiftHistoryModal(){
+  if(!shifts.length){ toast("Belum ada riwayat shift"); return; }
+  const rows = shifts.slice().reverse().slice(0,30).map(s=>{
+    const o = new Date(s.openAt).toLocaleString("id-ID",{dateStyle:"short", timeStyle:"short"});
+    const c = s.closeAt ? new Date(s.closeAt).toLocaleString("id-ID",{dateStyle:"short", timeStyle:"short"}) : "— masih buka —";
+    const diff = s.status==="closed" ? (s.difference===0?'<span style="color:#059669">Pas</span>': s.difference>0?`<span style="color:#2563eb">+${fmt(s.difference)}</span>`:`<span style="color:#dc2626">${fmt(s.difference)}</span>`) : '<span class="badge" style="background:#fef3c7;color:#92400e">Buka</span>';
+    return `<tr><td style="font-size:11px">${s.date}<br><span style="color:var(--muted)">${s.cashier||"-"}</span></td><td style="font-size:11px">${o}<br><span style="color:var(--muted)">${c}</span></td><td style="text-align:right;font-size:12px">${fmt(s.openingCash)}</td><td style="text-align:right;font-size:12px">${s.status==="closed"?fmt(s.expectedCash):fmt(shiftCalcExpected(s))}</td><td style="text-align:right;font-size:12px">${s.status==="closed"?fmt(s.actualCash):"—"}</td><td style="text-align:right">${diff}</td></tr>`;
+  }).join("");
+  const html = `<div class="sheet-head"><h3>Riwayat Shift</h3><p>${shifts.length} shift tercatat · tutup shift untuk sinkron uang laci</p></div>
+    <div class="sheet-body" style="padding:0;overflow:auto;max-height:62vh">
+      <table style="width:100%;font-size:12px"><thead><tr><th>Tanggal / Kasir</th><th>Buka / Tutup</th><th style="text-align:right">Awal</th><th style="text-align:right">Sistem</th><th style="text-align:right">Fisik</th><th style="text-align:right">Selisih</th></tr></thead><tbody>${rows}</tbody></table>
+    </div>
+    <div class="sheet-foot" style="display:flex;gap:8px;padding:12px 16px"><button class="btn" data-close-modal>Tutup</button><button class="btn btn-soft" id="shiftExportBtn">Unduh CSV</button></div>`;
+  showSheet(html);
+  $("#shiftExportBtn")?.addEventListener("click", ()=>{
+    const header = ["tanggal","buka","tutup","kasir","openingCash","expectedCash","actualCash","difference","note"];
+    const lines = [header.join(",")].concat(shifts.map(s=> [s.date, new Date(s.openAt).toISOString(), s.closeAt?new Date(s.closeAt).toISOString():"", (s.cashier||"").replace(/,/g," "), s.openingCash, s.expectedCash, s.actualCash??"", s.difference??"", (s.note||"").replace(/,/g," ")].join(",")));
+    const blob = new Blob([lines.join("\n")],{type:"text/csv"});
+    const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="riwayat-shift-"+TODAY+".csv"; a.click();
+  });
+}
+function renderShiftCard(){
+  const c = document.getElementById("shiftCard");
+  const alertEl = document.getElementById("dailyReportAlert");
+  if(!c) return;
+  const open = shiftGetOpen();
+  const todayInvs = byDate(TODAY);
+  const todayOmzet = sumBy(todayInvs, invTotal);
+  // laporan harian belum masuk?
+  if(alertEl){
+    if(todayInvs.length===0){
+      const lastShift = shiftGetLastClosed();
+      const lastDate = lastShift ? lastShift.date : null;
+      const isNewDayNoReport = !open && (!lastDate || lastDate !== TODAY);
+      alertEl.innerHTML = `<div class="shift-banner warn" role="status"><span style="font-size:18px">📋</span><div style="flex:1"><b>Laporan harian belum masuk — ${TODAY}</b><br><span style="font-size:11px;opacity:.9">Belum ada nota hari ini. Buka shift dulu, lalu transaksi kasir akan otomatis masuk laporan.</span></div><button class="btn btn-primary btn-sm" onclick="shiftOpenModal()" style="white-space:nowrap">Buka Shift</button></div>`;
+    } else {
+      const isOpenHint = open ? `<span class="badge ok" style="background:#10b981;color:#fff">Shift buka</span>` : `<span class="badge" style="background:#f59e0b;color:#fff">Shift tutup</span>`;
+      alertEl.innerHTML = `<div class="shift-banner ok"><span style="font-size:16px">✅</span><div style="flex:1"><b>Laporan harian masuk · ${todayInvs.length} nota · ${fmt(todayOmzet)}</b> ${isOpenHint}<br><span style="font-size:11px">Omzet hari ini otomatis sinkron dengan shift.</span></div><button class="btn btn-sm" onclick="go('reports')">Lihat Laporan</button></div>`;
+    }
+  }
+  if(open){
+    const expected = shiftCalcExpected(open);
+    const stats = shiftCalcStats(open);
+    const openTime = new Date(open.openAt).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"});
+    const durMs = Date.now()-open.openAt;
+    const durH = Math.floor(durMs/3600000), durM=Math.floor((durMs%3600000)/60000);
+    c.innerHTML = `<div class="shift-card">
+      <div class="shift-card-head"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/><path d="M9 12h.01"/></svg></span><div style="flex:1"><b>Shift Buka — ${open.date}</b><br><span style="font-size:11px;color:var(--muted)">Dibuka ${openTime} · ${durH}j ${durM}m lalu · Kasir ${open.cashier||"-"}</span></div><span class="badge" style="background:#4f46e5;color:#fff">Buka</span></div>
+      <div class="shift-card-body">
+        <div class="shift-grid">
+          <div class="shift-kpi"><div class="lbl">Uang awal di laci</div><div class="val">${fmt(open.openingCash)}</div><div class="hint">Modal awal shift</div></div>
+          <div class="shift-kpi" style="background:#eef2ff;border:1px solid #c7d2fe"><div class="lbl">Uang di laci sekarang (sistem)</div><div class="val" style="color:#4f46e5">${fmt(expected)}</div><div class="hint">${stats.count} nota · +${fmt(expected - open.openingCash)} Tunai</div></div>
+          <div class="shift-kpi"><div class="lbl">Omzet shift ini</div><div class="val">${fmt(stats.total)}</div><div class="hint">${stats.count} nota total</div></div>
+        </div>
+        <div class="shift-actions">
+          <button class="btn btn-primary" onclick="shiftCloseModal()" style="flex:1">Tutup Shift &amp; Sinkronkan Laci</button>
+          <button class="btn" onclick="shiftHistoryModal()">Riwayat</button>
+          <button class="btn" onclick="go('kasir')">Ke Kasir</button>
+        </div>
+        <div style="font-size:11px;color:var(--muted);line-height:1.5">Saat tutup shift, hitung uang fisik di laci — sistem akan bandingkan dengan <b>${fmt(expected)}</b> dan selisih otomatis disinkronkan &amp; dicatat di Log Aktivitas.</div>
+      </div>
+    </div>`;
+  } else {
+    const last = shiftGetLastClosed();
+    if(last){
+      const diffTxt = last.difference===0 ? '<span style="color:#059669;font-weight:800">Pas ✅</span>' : last.difference>0 ? `<span style="color:#2563eb;font-weight:800">Lebih ${fmt(last.difference)}</span>` : `<span style="color:#dc2626;font-weight:800">Kurang ${fmt(Math.abs(last.difference))}</span>`;
+      c.innerHTML = `<div class="shift-card">
+        <div class="shift-card-head" style="background:linear-gradient(135deg,#f8fafc 0%,#f1f5f9 100%)"><span class="ico" style="background:#64748b"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22a10 10 0 0 1 0-20"/><path d="M12 6v6l4 2"/></svg></span><div style="flex:1"><b>Shift Tutup — ${last.date}</b><br><span style="font-size:11px;color:var(--muted)">Tutup ${new Date(last.closeAt).toLocaleString("id-ID",{dateStyle:"short", timeStyle:"short"})} · ${diffTxt}</span></div><span class="badge" style="background:#e2e8f0;color:#334155">Tutup</span></div>
+        <div class="shift-card-body">
+          <div class="shift-grid">
+            <div class="shift-kpi"><div class="lbl">Awal</div><div class="val">${fmt(last.openingCash)}</div></div>
+            <div class="shift-kpi"><div class="lbl">Sistem (harusnya)</div><div class="val">${fmt(last.expectedCash)}</div></div>
+            <div class="shift-kpi"><div class="lbl">Fisik (di laci)</div><div class="val">${fmt(last.actualCash)}</div><div class="hint">Selisih ${fmt(last.difference)}</div></div>
+          </div>
+          <div class="shift-actions">
+            <button class="btn btn-primary" onclick="shiftOpenModal()" style="flex:1">Buka Shift Baru</button>
+            <button class="btn" onclick="shiftHistoryModal()">Riwayat Shift</button>
+          </div>
+          <div style="font-size:11px;color:var(--muted)">Laporan harian hari ini ${todayInvs.length? `sudah masuk (${todayInvs.length} nota)` : "belum masuk — buka shift untuk mulai"}.</div>
+        </div>
+      </div>`;
+    } else {
+      c.innerHTML = `<div class="shift-card">
+        <div class="shift-card-head"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg></span><div style="flex:1"><b>Belum ada shift hari ini</b><br><span style="font-size:11px;color:var(--muted)">Buka shift untuk mulai kasir &amp; laporan harian</span></div></div>
+        <div class="shift-card-body">
+          <div class="shift-actions"><button class="btn btn-primary" onclick="shiftOpenModal()" style="flex:1">Buka Shift</button><button class="btn" onclick="shiftHistoryModal()">Riwayat</button></div>
+        </div>
+      </div>`;
+    }
+  }
+}
+// auto-refresh shift expected every 30s when open
+setInterval(()=>{ try{ if(shiftGetOpen()) renderShiftCard(); }catch(_){} },30000);
+// expose globally
+try{ window.shiftOpenModal=shiftOpenModal; window.shiftCloseModal=shiftCloseModal; window.shiftHistoryModal=shiftHistoryModal; window.renderShiftCard=renderShiftCard; }catch(_){}
+
 
 /* ---------------- derived helpers ---------------- */
 const prod = id => products.find(p => p.id === id);
@@ -3263,6 +3519,16 @@ document.addEventListener("keydown", e => {
 
 /* ---------------- invoices ---------------- */
 let invFilter = "all", invQuery = "";
+// --- shift: wrap renderDashboard to also render shift card ---
+(function(){
+  try{
+    const _orig = window.renderDashboard || renderDashboard;
+    const wrapped = function(){ const r=_orig.apply(this, arguments); try{ if(typeof renderShiftCard==='function') renderShiftCard(); }catch(_){} return r; };
+    window.renderDashboard = wrapped;
+    try{ renderDashboard = wrapped; }catch(_){}
+  }catch(_){}
+})();
+
 function renderInvoices(){
   const monthList = thisMonthInv();
   const unpaid = invoices.filter(i=>i.status==="belum");
@@ -3580,6 +3846,8 @@ $("#saveInvoice").addEventListener("click", ()=>{
   const inv = {
     id:INV_PREFIX+String(invSeq).padStart(4,"0"),
     date:TODAY,
+    createdAt:Date.now(),
+    shiftId:(function(){ try{ const o=shiftGetOpen(); return o?o.id:null; }catch(_){ return null; } })(),
     custId:$("#custSelect").value,
     items,
     method:newMethod,
@@ -5595,9 +5863,13 @@ function kasirProcessPayment(){
 
   const items = kasirCart.map(r => ({ pid:r.pid||null, name:r.name, qty:r.qty, price:r.price, cost:r.cost||0, unit:r.unit }));
   invSeq++;
+  // shift: ingatkan jika belum buka (laporan harian belum masuk)
+  try{ if(!shiftGetOpen()){ toast("Shift belum dibuka — laporan harian belum masuk. Buka Shift dulu di Dashboard"); /* tetap lanjut, tapi catat */ } }catch(_){}
   const inv = {
     id:INV_PREFIX+String(invSeq).padStart(4,"0"),
     date:TODAY,
+    createdAt:Date.now(),
+    shiftId:(function(){ try{ const o=shiftGetOpen(); return o?o.id:null; }catch(_){ return null; } })(),
     custId:$("#kasirCustomer").value || (customers[0] && customers[0].id) || "wbj-c-umum",
     items,
     method:kasirMethod,
@@ -5611,7 +5883,7 @@ function kasirProcessPayment(){
     salesman:""
   };
   if(!isKredit){
-    inv.paid = [{ amount:t.total, date:TODAY, via:kasirMethod, note:"Pembayaran kasir" }];
+    inv.paid = [{ amount:t.total, date:TODAY, ts:Date.now(), via:kasirMethod, note:"Pembayaran kasir" }];
   }
   /* kurangi stok */
   if(prefs.stockAuto) items.forEach(it => { const p = it.pid && prod(it.pid); if(p) p.stock = Math.max(0, +(p.stock - it.qty).toFixed(2)); });
@@ -7477,7 +7749,7 @@ function nsCollect(){ const out = {}; try{ out.store = store; }catch(_){}
   }catch(_){} try{ out.customers = customers; }catch(_){}
   try{ out.invoices = invoices; }catch(_){} try{ out.accounts = accounts; }catch(_){}
   try{ out.prefs = prefs; }catch(_){} try{ out.security = security; }catch(_){} try{ out.salesmen = salesmen; }catch(_){} try{ out.sourcePOSArchives = sourcePOSArchives; }catch(_){} try{ out.sourceCSVArchives = sourceCSVArchives; }catch(_){}
-  try{ out.demoWiped = demoWiped; }catch(_){} try{ out.invSeq = invSeq; }catch(_){} return out; }
+  try{ out.demoWiped = demoWiped; }catch(_){} try{ out.invSeq = invSeq; }catch(_){} try{ out.shifts = shifts; }catch(_){} return out; }
 function nsLoad(){ try{
   const stored = localStorage.getItem(NSKEY); if(!stored) return false;
   const raw = nsDecodeState(stored); if(typeof raw !== "string" || !raw) return false;
@@ -7496,6 +7768,7 @@ function nsLoad(){ try{
     }
   }catch(_){}
   if(Array.isArray(o.customers)){ try{ nsSetArr(customers, o.customers); }catch(_){} }
+  if(Array.isArray(o.shifts)){ try{ nsSetArr(shifts, o.shifts); localStorage.setItem(SHIFT_KEY, JSON.stringify(shifts)); }catch(_){} } else { try{ const _ls = localStorage.getItem(SHIFT_KEY); if(_ls){ const _a=JSON.parse(_ls); if(Array.isArray(_a)) nsSetArr(shifts,_a); } }catch(_){} }
   if(Array.isArray(o.invoices)){ try{ nsSetArr(invoices, o.invoices); }catch(_){} }
   if(Array.isArray(o.accounts)){ try{ nsSetArr(accounts, o.accounts); }catch(_){} }
   if(o.prefs && typeof o.prefs === "object"){ try{ Object.assign(prefs, o.prefs); if(o.prefs.backup && typeof o.prefs.backup === "object") Object.assign(prefs.backup, o.prefs.backup); }catch(_){} }
