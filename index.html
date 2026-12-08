@@ -4507,8 +4507,15 @@ document.addEventListener("click", e => {
 function invoiceTotals(inv){
   const source = inv && inv.sourcePOS && !inv.sourcePOSEdited ? inv.sourcePOS : null;
   const sub = source && Number.isFinite(Number(source.subtotal)) ? Number(source.subtotal) : invSubtotal(inv);
-  const discPct = inv.discPct || 0;
-  const disc = source && Number.isFinite(Number(source.discount)) ? Number(source.discount) : sub*discPct/100;
+  let disc = 0;
+  if(Number.isFinite(Number(inv.disc)) && inv.disc !== "" && inv.disc != null){
+    disc = Math.min(sub, Math.max(0, Number(inv.disc)));
+  } else if(source && Number.isFinite(Number(source.discount))){
+    disc = Number(source.discount);
+  } else {
+    const discPct = Number(inv.discPct)||0;
+    disc = sub*discPct/100;
+  }
   const taxRate = source && Number.isFinite(Number(source.taxRate)) ? Number(source.taxRate) : (Number.isFinite(Number(inv.taxRate)) ? Number(inv.taxRate) : 11);
   const tax = inv.tax ? (source && Number.isFinite(Number(source.tax)) ? Number(source.tax) : (sub-disc)*taxRate/100) : 0;
   const total = source && Number.isFinite(Number(source.total)) ? Number(source.total) : sub-disc+tax;
@@ -4614,7 +4621,7 @@ function receiptHTML(inv, fmtMode){
     <div class="r-dash"></div>
     <table class="r-items"><thead><tr><th>Barang</th><th>Jumlah</th></tr></thead><tbody>${items}</tbody></table>
     <div class="r-tot"><span>Subtotal</span><span>${fmt(t.sub)}</span></div>
-    ${t.disc?`<div class="r-tot"><span>Diskon ${inv.discPct}%</span><span>−${fmt(t.disc)}</span></div>`:""}
+    ${t.disc?`<div class="r-tot"><span>Diskon</span><span>−${fmt(t.disc)}</span></div>`:""}
     ${t.tax?`<div class="r-tot"><span>PPN ${num(t.taxRate)}%</span><span>${fmt(t.tax)}</span></div>`:""}
     <div class="r-tot grand"><span>TOTAL</span><span>${fmt(t.total)}</span></div>
     <div class="r-tot" style="padding-top:8px"><span>Metode</span><span class="method-tag">${inv.method}</span></div>
@@ -5007,7 +5014,7 @@ function openEditInvoice(inv){
           <div class="field"><label>Metode</label>
             <select class="select" id="edMethod">${["Tunai","Transfer","QRIS","Kredit"].map(m=>`<option ${m===inv.method?"selected":""}>${m}</option>`).join("")}</select>
           </div>
-          <div class="field"><label>Diskon (%)</label><input class="input" id="edDisc" type="number" min="0" max="100" step="0.5" value="${inv.discPct||0}"></div>
+          <div class="field"><label>Diskon (Rp)</label><input class="input" id="edDisc" type="number" min="0" step="500" value="${Number(inv.disc)||0}"></div>
           <div class="field full"><label>Jatuh tempo (bila kredit)</label><input class="input" type="date" id="edDue" value="${inv.due||addDays(TODAY,prefs.due)}"></div>
           <div class="field full"><label class="switch"><input type="checkbox" id="edTax" ${inv.tax?"checked":""}><span class="track"></span><span class="sw-lbl">PPN ${Number(inv.taxRate||11)}%</span></label></div>
         </div>
@@ -5025,12 +5032,13 @@ function openEditInvoice(inv){
   $("#edSave").onclick = () => {
     inv.custId = $("#edCust").value;
     inv.method = $("#edMethod").value;
-    const oldDiscPct = Number(inv.discPct)||0, oldTax = !!inv.tax;
-    const nextDiscPct = Math.min(100, Math.max(0, parseFloat($("#edDisc").value)||0));
+    const oldDisc = Number(inv.disc)||0, oldTax = !!inv.tax, oldRate = Number(inv.taxRate)||11;
+    const subEd = invSubtotal(inv);
+    const nextDisc = Math.min(subEd, Math.max(0, parseFloat($("#edDisc").value)||0));
     const nextTax = $("#edTax").checked;
-    if(inv.sourcePOS && (oldDiscPct!==nextDiscPct || oldTax!==nextTax)){ inv.sourcePOSEdited=true; inv.taxRate=11; }
-    inv.discPct = nextDiscPct;
-    inv.tax = nextTax;
+    const nextRate = nextTax ? oldRate : oldRate;
+    if(inv.sourcePOS && (oldDisc!==nextDisc || oldTax!==nextTax)){ inv.sourcePOSEdited=true; }
+    inv.disc = nextDisc; inv.discPct = 0; inv.tax = nextTax; if(nextTax && !inv.taxRate) inv.taxRate = oldRate;
     if(inv.method === "Kredit"){ inv.due = $("#edDue").value || addDays(TODAY,prefs.due); inv.status = "belum"; }
     else if(inv.status === "belum" && $("#edDue").value === (inv.due||"")){ /* biarkan */ }
     closeModal();
