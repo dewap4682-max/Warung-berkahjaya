@@ -1527,16 +1527,21 @@ img[hidden]{display:none!important}
             <div class="kasir-items" id="kasirItems"></div>
             <div class="kasir-foot">
               <div class="sumline"><span>Subtotal</span><b id="kSumSub">Rp 0</b></div>
-              <div class="sumline">
-                <span>Diskon (%)</span>
-                <input class="input" id="kasirDisc" type="number" min="0" max="100" step="0.5" value="0" inputmode="decimal" style="width:84px;text-align:right;padding:5px 9px">
+                            <div class="sumline">
+                <span>Diskon</span>
+                <div style="display:flex;align-items:center;gap:8px">
+                  <input class="input" id="kasirDisc" type="number" min="0" max="100" step="0.5" value="0" inputmode="decimal" style="width:70px;text-align:right;padding:5px 9px">
+                  <span style="font-size:11px;color:var(--muted);min-width:62px;text-align:right">%</span>
+                  <b id="kSumDisc" style="font-size:11px;color:var(--danger);min-width:78px;text-align:right">Rp 0</b>
+                </div>
               </div>
               <div class="sumline">
-                <span class="switch">
+                <label class="switch" for="kasirTax" title="Hitung PPN 11% otomatis — on/off di kasir">
                   <input type="checkbox" id="kasirTax">
                   <span class="track"></span>
                   <span class="sw-lbl">PPN 11%</span>
-                </span>
+                  <span id="kasirTaxBadge" class="badge" style="margin-left:6px;font-size:10px;padding:2px 6px">OFF</span>
+                </label>
                 <b id="kSumTax">Rp 0</b>
               </div>
               <div class="kasir-total"><span>TOTAL</span><b id="kSumTotal">Rp 0</b></div>
@@ -5807,7 +5812,9 @@ function renderKasirCart(){
   /* ringkasan */
   const t = kasirTotals();
   $("#kSumSub").textContent = fmt(t.sub);
+  const _kDiscEl = $("#kSumDisc"); if(_kDiscEl) _kDiscEl.textContent = t.disc ? "- " + fmt(t.disc) : "Rp 0";
   $("#kSumTax").textContent = t.taxOn ? fmt(t.tax) : "Rp 0";
+  const _kTaxBadge = $("#kasirTaxBadge"); if(_kTaxBadge){ _kTaxBadge.textContent = t.taxOn ? "ON" : "OFF"; _kTaxBadge.style.background = t.taxOn ? "var(--ok)" : "var(--line)"; _kTaxBadge.style.color = t.taxOn ? "#fff" : "var(--muted)"; }
   $("#kSumTotal").textContent = fmt(t.total);
   /* untung? (opsional kecil) */
   /* metode & kembalian */
@@ -5841,10 +5848,11 @@ function renderKasir(){
   renderKasirTiles();
   renderKasirCart();
 }
+try{ document.addEventListener("DOMContentLoaded", ()=>{ try{ $("#kasirTax").checked = !!(prefs && prefs.ppn); $("#kasirDisc").value = prefs.disc||0; renderKasirCart(); }catch(_){} }); }catch(_){}
 function kasirReset(){
   kasirCart = [];
-  $("#kasirDisc").value = 0;
-  $("#kasirTax").checked = false;
+  try{ $("#kasirDisc").value = (prefs && typeof prefs.disc!=="undefined") ? prefs.disc : 0; }catch(_){ $("#kasirDisc").value = 0; }
+  try{ $("#kasirTax").checked = !!(prefs && prefs.ppn); }catch(_){ $("#kasirTax").checked = false; }
   $("#kasirCash").value = "";
   kasirMethod = "Tunai";
   $$("#kasirMethods button").forEach(b => b.classList.toggle("active", b.dataset.kmethod === "Tunai"));
@@ -6078,11 +6086,14 @@ function renderActivityLog(){
   }).join("");
   if(clear) clear.onclick = () => {
     if(!activityLog.length){ toast("Log sudah kosong"); return; }
-    if(!confirm("Bersihkan semua log aktivitas di browser ini?")) return;
-    activityLog = [];
-    try{ localStorage.removeItem(LOG_KEY); }catch(_){}
-    renderActivityLog();
-    toast("Log aktivitas dibersihkan");
+    requirePin({title:"Hapus Log Aktivitas", desc:"Bersihkan semua log aktivitas di browser ini. Tindakan ini tidak dapat dibatalkan.", danger:true}, ()=>{
+      if(!confirm("Bersihkan semua log aktivitas di browser ini?")) return;
+      activityLog = [];
+      try{ localStorage.removeItem(LOG_KEY); }catch(_){}
+      renderActivityLog();
+      toast("Log aktivitas dibersihkan");
+      try{ logActivity("hapus", "Log aktivitas dibersihkan (konfirmasi PIN)"); }catch(_){}
+    });
   };
 }
 
@@ -6350,7 +6361,7 @@ function renderSettings(){
   $$("[data-theme-set]").forEach(b => b.classList.toggle("active", b.dataset.themeSet === root.dataset.theme));
   $$("[data-print-size]").forEach(b => b.classList.toggle("active", b.dataset.printSize === prefs.printSize));
 
-  $("#prefPPN").onchange = e => { prefs.ppn = e.target.checked; toast("PPN default " + (prefs.ppn ? "aktif" : "nonaktif")); };
+  $("#prefPPN").onchange = e => { prefs.ppn = e.target.checked; toast("PPN default " + (prefs.ppn ? "aktif" : "nonaktif") + " — kasir akan ikut ON/OFF"); try{ if(!kasirCart.length) $("#kasirTax").checked = prefs.ppn; renderKasirCart(); }catch(_){} };
   $("#prefDisc").oninput = e => { prefs.disc = Math.min(100, Math.max(0, parseFloat(e.target.value)||0)); };
   $("#prefDue").onchange = e => { prefs.due = parseInt(e.target.value,10); };
   $("#prefPaper").onchange = e => { prefs.paper = e.target.value; toast("Lebar kertas " + prefs.paper + " mm"); };
