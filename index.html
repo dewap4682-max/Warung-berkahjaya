@@ -1527,22 +1527,31 @@ img[hidden]{display:none!important}
             <div class="kasir-items" id="kasirItems"></div>
             <div class="kasir-foot">
               <div class="sumline"><span>Subtotal</span><b id="kSumSub">Rp 0</b></div>
-                            <div class="sumline">
-                <span>Diskon</span>
+                            <div class="sumline" id="kasirDiscRow" style="cursor:pointer">
+                <span>Diskon <span style="font-size:10px;color:var(--muted)">(tap untuk ubah)</span></span>
                 <div style="display:flex;align-items:center;gap:8px">
-                  <input class="input" id="kasirDisc" type="number" min="0" max="100" step="0.5" value="0" inputmode="decimal" style="width:70px;text-align:right;padding:5px 9px">
-                  <span style="font-size:11px;color:var(--muted);min-width:62px;text-align:right">%</span>
-                  <b id="kSumDisc" style="font-size:11px;color:var(--danger);min-width:78px;text-align:right">Rp 0</b>
+                  <span style="font-size:11px;color:var(--muted)">Rp</span>
+                  <button type="button" id="kasirDiscBtn" class="input" style="width:112px;text-align:right;padding:5px 9px;font-weight:800;justify-content:flex-end;display:flex;align-items:center;gap:6px;background:var(--surface2);border:1px solid var(--line2);border-radius:10px;cursor:pointer">
+                    <span id="kasirDiscVal" style="flex:1;text-align:right">Rp 0</span>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;opacity:.6"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                  </button>
+                  <input class="input" id="kasirDisc" type="hidden" value="0">
                 </div>
               </div>
               <div class="sumline">
-                <label class="switch" for="kasirTax" title="Hitung PPN 11% otomatis — on/off di kasir">
+                <label class="switch" for="kasirTax" title="PPN bisa tambah/kurang per pelanggan — ON/OFF di kasir">
                   <input type="checkbox" id="kasirTax">
                   <span class="track"></span>
-                  <span class="sw-lbl">PPN 11%</span>
+                  <span class="sw-lbl">PPN</span>
                   <span id="kasirTaxBadge" class="badge" style="margin-left:6px;font-size:10px;padding:2px 6px">OFF</span>
                 </label>
-                <b id="kSumTax">Rp 0</b>
+                <div style="display:flex;align-items:center;gap:6px">
+                  <button type="button" class="btn btn-sm" id="kasirTaxMinus" title="Kurangi 1%" style="min-width:32px;padding:5px 8px;font-weight:800">−</button>
+                  <input class="input" id="kasirTaxRate" type="number" min="0" max="100" step="1" value="11" inputmode="decimal" style="width:52px;text-align:center;padding:5px 6px;font-weight:700">
+                  <button type="button" class="btn btn-sm" id="kasirTaxPlus" title="Tambah 1%" style="min-width:32px;padding:5px 8px;font-weight:800">+</button>
+                  <span style="font-size:11px;color:var(--muted)">%</span>
+                  <b id="kSumTax" style="min-width:82px;text-align:right">Rp 0</b>
+                </div>
               </div>
               <div class="kasir-total"><span>TOTAL</span><b id="kSumTotal">Rp 0</b></div>
 
@@ -2807,7 +2816,7 @@ const security = { enabled:false, pin:"", lockApp:false, lockNota:false };
 let pinUnlockedUntil = 0; // demo: PIN tidak diminta berulang dalam 5 menit
 
 const prefs = {
-  ppn:false, disc:0, due:14, theme:"light",
+  ppn:false, ppnRate:11, disc:0, due:14, theme:"light",
   printSize:"md", paper:"58", stockAuto:true, confirmDelete:true, notif:true,
   showAccOnReceipt:true,
   backup:{ drive:false, cloud:false, wifiOnly:true, freq:"Manual", last:"" }
@@ -5732,11 +5741,44 @@ if(kasirBarcodeInput){
 }
 function kasirTotals(){
   const sub = sumBy(kasirCart, r => r.qty*r.price);
-  const discPct = Math.min(100, Math.max(0, parseFloat($("#kasirDisc").value)||0));
-  const disc = sub*discPct/100;
+  const disc = Math.min(sub, Math.max(0, parseFloat($("#kasirDisc").value)||0));
   const taxOn = $("#kasirTax").checked;
-  const tax = taxOn ? (sub-disc)*0.11 : 0;
-  return { sub, disc, tax, total: sub-disc+tax, discPct, taxOn };
+  const taxRate = Math.min(100, Math.max(0, parseFloat(document.getElementById("kasirTaxRate")?.value)||0));
+  const tax = taxOn ? (sub-disc)*taxRate/100 : 0;
+  return { sub, disc, tax, total: sub-disc+tax, taxOn, taxRate };
+}
+function openKasirDiscPopup(){
+  const cur = Math.max(0, parseFloat(document.getElementById("kasirDisc")?.value)||0);
+  $("#modalRoot").innerHTML = `<div class="overlay"><div class="sheet" style="max-width:380px">
+    <div class="sheet-head"><div><h3>Diskon</h3><p>Tulis nominal Rupiah saja — ketuk angka cepat atau ketik</p></div><button class="icon-btn" data-close-modal><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="sheet-body" style="padding:16px;display:flex;flex-direction:column;gap:12px">
+      <label style="font-size:11px;font-weight:700;color:var(--muted)">Nominal Rupiah</label>
+      <div style="display:flex;align-items:center;gap:8px">
+        <span style="font-weight:800;font-size:16px">Rp</span>
+        <input class="input" id="kasirDiscPopupInput" type="number" min="0" step="1000" value="${cur}" inputmode="numeric" placeholder="0" style="flex:1;text-align:right;font-size:18px;font-weight:800;padding:10px 12px">
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
+        <button type="button" class="btn" data-disc-preset="5000">Rp 5.000</button>
+        <button type="button" class="btn" data-disc-preset="10000">Rp 10.000</button>
+        <button type="button" class="btn" data-disc-preset="20000">Rp 20.000</button>
+        <button type="button" class="btn" data-disc-preset="50000">Rp 50.000</button>
+        <button type="button" class="btn" data-disc-preset="100000">Rp 100.000</button>
+        <button type="button" class="btn" data-disc-preset="0" style="background:var(--danger-soft);color:var(--danger)">Hapus</button>
+      </div>
+      <div style="font-size:11px;color:var(--muted);text-align:center">Maksimal tidak melebihi subtotal — otomatis dibatasi</div>
+    </div>
+    <div class="sheet-foot" style="display:flex;gap:8px">
+      <button class="btn" data-close-modal>Batal</button>
+      <button class="btn btn-primary" id="kasirDiscPopupOk" style="flex:1">Pakai Diskon</button>
+    </div>
+  </div></div>`;
+  const inp = document.getElementById("kasirDiscPopupInput");
+  setTimeout(()=>{ inp?.focus(); inp?.select(); }, 60);
+  const apply = (v)=>{ const el=document.getElementById("kasirDisc"); if(el){ el.value=v; el.dispatchEvent(new Event("input",{bubbles:true})); } closeModal(); };
+  document.getElementById("kasirDiscPopupOk")?.addEventListener("click", ()=>{ let v=Math.max(0, parseFloat(inp.value)||0); apply(v); });
+  inp?.addEventListener("keydown", (e)=>{ if(e.key==="Enter"){ e.preventDefault(); let v=Math.max(0, parseFloat(inp.value)||0); apply(v);} });
+  document.querySelectorAll("[data-disc-preset]").forEach(b=> b.addEventListener("click", ()=>{ let v=parseFloat(b.dataset.discPreset)||0; if(v===0) inp.value=0; else inp.value = (parseFloat(inp.value)||0)+v; inp.focus(); }));
+  try{ window.openKasirDiscPopup=openKasirDiscPopup; }catch(_){}
 }
 function kasirChangeInfo(){
   const { total } = kasirTotals();
@@ -5812,9 +5854,10 @@ function renderKasirCart(){
   /* ringkasan */
   const t = kasirTotals();
   $("#kSumSub").textContent = fmt(t.sub);
-  const _kDiscEl = $("#kSumDisc"); if(_kDiscEl) _kDiscEl.textContent = t.disc ? "- " + fmt(t.disc) : "Rp 0";
+  const _kDiscBtnVal = document.getElementById("kasirDiscVal"); if(_kDiscBtnVal) _kDiscBtnVal.textContent = t.disc ? fmt(t.disc) : "Rp 0";
   $("#kSumTax").textContent = t.taxOn ? fmt(t.tax) : "Rp 0";
-  const _kTaxBadge = $("#kasirTaxBadge"); if(_kTaxBadge){ _kTaxBadge.textContent = t.taxOn ? "ON" : "OFF"; _kTaxBadge.style.background = t.taxOn ? "var(--ok)" : "var(--line)"; _kTaxBadge.style.color = t.taxOn ? "#fff" : "var(--muted)"; }
+  const _kTaxBadge = $("#kasirTaxBadge"); if(_kTaxBadge){ _kTaxBadge.textContent = t.taxOn ? "ON " + (t.taxRate||0) + "%" : "OFF"; _kTaxBadge.style.background = t.taxOn ? "var(--ok)" : "var(--line)"; _kTaxBadge.style.color = t.taxOn ? "#fff" : "var(--muted)"; }
+  const _kRate = document.getElementById("kasirTaxRate"); if(_kRate){ _kRate.style.opacity = t.taxOn ? "1" : "0.45"; _kRate.disabled = !t.taxOn; const _kMinus=document.getElementById("kasirTaxMinus"), _kPlus=document.getElementById("kasirTaxPlus"); if(_kMinus) _kMinus.disabled=!t.taxOn; if(_kPlus) _kPlus.disabled=!t.taxOn; _kMinus&&(_kMinus.style.opacity=t.taxOn?"1":"0.4"); _kPlus&&(_kPlus.style.opacity=t.taxOn?"1":"0.4"); }
   $("#kSumTotal").textContent = fmt(t.total);
   /* untung? (opsional kecil) */
   /* metode & kembalian */
@@ -5848,11 +5891,12 @@ function renderKasir(){
   renderKasirTiles();
   renderKasirCart();
 }
-try{ document.addEventListener("DOMContentLoaded", ()=>{ try{ $("#kasirTax").checked = !!(prefs && prefs.ppn); $("#kasirDisc").value = prefs.disc||0; renderKasirCart(); }catch(_){} }); }catch(_){}
+try{ document.addEventListener("DOMContentLoaded", ()=>{ try{ $("#kasirTax").checked = !!(prefs && prefs.ppn); $("#kasirTaxRate").value = (prefs && prefs.ppnRate) ? prefs.ppnRate : 11; $("#kasirDisc").value = 0; renderKasirCart(); }catch(_){} }); }catch(_){}
 function kasirReset(){
   kasirCart = [];
-  try{ $("#kasirDisc").value = (prefs && typeof prefs.disc!=="undefined") ? prefs.disc : 0; }catch(_){ $("#kasirDisc").value = 0; }
+  try{ $("#kasirDisc").value = 0; }catch(_){ $("#kasirDisc").value = 0; }
   try{ $("#kasirTax").checked = !!(prefs && prefs.ppn); }catch(_){ $("#kasirTax").checked = false; }
+  try{ $("#kasirTaxRate").value = (prefs && prefs.ppnRate) ? prefs.ppnRate : 11; }catch(_){ try{$("#kasirTaxRate").value = 11;}catch(_){} }
   $("#kasirCash").value = "";
   kasirMethod = "Tunai";
   $$("#kasirMethods button").forEach(b => b.classList.toggle("active", b.dataset.kmethod === "Tunai"));
@@ -5883,8 +5927,10 @@ function kasirProcessPayment(){
     method:kasirMethod,
     status:isKredit ? "belum" : "lunas",
     due:isKredit ? addDays(TODAY, prefs.due) : null,
-    discPct:t.discPct,
+    discPct:0,
+    disc: t.disc,
     tax:t.taxOn,
+    taxRate: t.taxRate,
     custType:cust($("#kasirCustomer").value)?.type || "",
     custPhone:cust($("#kasirCustomer").value)?.phone || "",
     custAddr:cust($("#kasirCustomer").value)?.address || "",
@@ -5944,6 +5990,11 @@ $("#kasirFreeAdd").addEventListener("click", () => {
 });
 $("#kasirDisc").addEventListener("input", renderKasirCart);
 $("#kasirTax").addEventListener("change", renderKasirCart);
+$("#kasirTaxRate")?.addEventListener("input", renderKasirCart);
+document.getElementById("kasirTaxMinus")?.addEventListener("click", ()=>{ const el=document.getElementById("kasirTaxRate"); if(!el||el.disabled) return; let v=Math.max(0, (parseFloat(el.value)||0)-1); el.value=v; el.dispatchEvent(new Event("input",{bubbles:true})); try{prefs.ppnRate=v;}catch(_){} });
+document.getElementById("kasirTaxPlus")?.addEventListener("click", ()=>{ const el=document.getElementById("kasirTaxRate"); if(!el||el.disabled) return; let v=Math.min(100, (parseFloat(el.value)||0)+1); el.value=v; el.dispatchEvent(new Event("input",{bubbles:true})); try{prefs.ppnRate=v;}catch(_){} });
+document.getElementById("kasirDiscBtn")?.addEventListener("click", openKasirDiscPopup);
+document.getElementById("kasirDiscRow")?.addEventListener("click", (e)=>{ if(e.target.closest("#kasirDiscBtn")) return; openKasirDiscPopup(); });
 $("#kasirCash").addEventListener("input", renderKasirCart);
 
 /* ---------- kalkulator kasir ----------
@@ -6362,6 +6413,7 @@ function renderSettings(){
   $$("[data-print-size]").forEach(b => b.classList.toggle("active", b.dataset.printSize === prefs.printSize));
 
   $("#prefPPN").onchange = e => { prefs.ppn = e.target.checked; toast("PPN default " + (prefs.ppn ? "aktif" : "nonaktif") + " — kasir akan ikut ON/OFF"); try{ if(!kasirCart.length) $("#kasirTax").checked = prefs.ppn; renderKasirCart(); }catch(_){} };
+  try{ $("#kasirTaxRate")?.addEventListener("change", e=>{ try{ prefs.ppnRate = parseFloat(e.target.value)||11; }catch(_){} }); }catch(_){}
   $("#prefDisc").oninput = e => { prefs.disc = Math.min(100, Math.max(0, parseFloat(e.target.value)||0)); };
   $("#prefDue").onchange = e => { prefs.due = parseInt(e.target.value,10); };
   $("#prefPaper").onchange = e => { prefs.paper = e.target.value; toast("Lebar kertas " + prefs.paper + " mm"); };
