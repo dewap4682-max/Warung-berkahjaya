@@ -4122,7 +4122,7 @@ function renderCustomers(){
     const total = sumBy(invs, invTotal);
     const unpaid = sumBy(invs.filter(i=>i.status==="belum"), invTotal);
     const ci = customers.indexOf(c);
-    return `<div class="card cust-card">
+    return `<div class="card cust-card" data-cust-detail="${c.id}" style="cursor:pointer" title="Klik untuk lihat hutang & transaksi — ${c.name}">
       <div class="cc-top">
         <div class="avatar" style="width:40px;height:40px;border-radius:13px;font-size:12px;${tints(ci)};background:${PALETTE[ci%PALETTE.length]}1a;color:${PALETTE[ci%PALETTE.length]}">${initials(c.name)}</div>
         <div style="min-width:0"><b>${c.name}</b><span>${c.type} · ${c.city}</span></div>
@@ -4141,6 +4141,80 @@ function renderCustomers(){
   }).join("");
 }
 $("#custSearch").addEventListener("input", renderCustomers);
+
+function openCustomerDetail(custId){
+  const c = customers.find(x=>x.id===custId) || custSafe(custId);
+  const all = invoices.filter(i=>i.custId===c.id).sort((a,b)=> String(b.date).localeCompare(String(a.date)) || String(b.id).localeCompare(String(a.id)) );
+  const total = sumBy(all, invTotal);
+  const unpaidList = all.filter(i=>i.status==="belum");
+  const unpaid = sumBy(unpaidList, invTotal);
+  const lunasList = all.filter(i=>invRemain(i)===0);
+  const remainTotal = sumBy(unpaidList, invRemain);
+  const ci = customers.indexOf(c);
+  const lastDate = all[0] ? prettyDate(all[0].date) : "—";
+  const waPhone = (c.phone||"").replace(/[^0-9]/g,"");
+  const waMsg = unpaidList.length ? `Halo ${c.name}, total piutang Anda ${fmt(unpaid)} dari ${unpaidList.length} nota (sisa tagih ${fmt(remainTotal)}). Mohon konfirmasi pembayaran. Terima kasih — ${displayName()}` : "";
+  $("#modalRoot").innerHTML = `<div class="overlay">
+    <div class="sheet" style="max-width:640px">
+      <div class="sheet-head">
+        <div style="display:flex;gap:10px;align-items:center">
+          <div class="avatar" style="width:38px;height:38px;border-radius:12px;font-size:12px;${tints(ci>=0?ci:0)};background:${PALETTE[(ci>=0?ci:0)%PALETTE.length]}1a;color:${PALETTE[(ci>=0?ci:0)%PALETTE.length]}">${initials(c.name)}</div>
+          <div><h3 style="margin:0">${c.name}</h3><p style="margin:2px 0 0">${c.type||"Umum"} · ${c.city||"—"} · ${c.phone||"—"}</p></div>
+        </div>
+        <button class="icon-btn" data-close-modal><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+      <div class="sheet-body">
+        ${c.address ? `<div style="background:var(--surface2);border:1px solid var(--line2);border-radius:10px;padding:10px 12px;font-size:12px;color:var(--muted);margin-bottom:12px">📍 ${c.address}</div>` : ""}
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px">
+          <div style="background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px"><div style="font-size:10px;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);font-weight:700">Total belanja</div><b class="num" style="font-size:15px">${fmt(total)}</b><div style="font-size:11px;color:var(--muted)">${all.length} nota · terakhir ${lastDate}</div></div>
+          <div style="background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px"><div style="font-size:10px;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);font-weight:700">Piutang</div><b class="num" style="font-size:15px;color:${unpaid? "var(--danger)":"var(--ok)"}">${unpaid?fmt(unpaid):"Rp 0"}</b><div style="font-size:11px;color:var(--muted)">${unpaidList.length} nota belum lunas${remainTotal!==unpaid? " · sisa "+fmt(remainTotal):""}</div></div>
+          <div style="background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px"><div style="font-size:10px;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);font-weight:700">Lunas</div><b class="num" style="font-size:15px;color:var(--ok)">${lunasList.length} nota</b><div style="font-size:11px;color:var(--muted)">dari ${all.length} transaksi</div></div>
+        </div>
+        ${unpaidList.length ? `<div style="font-size:11px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;color:var(--danger);margin:4px 2px 6px">Piutang aktif — ${unpaidList.length} nota</div>
+        <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:14px">
+          ${unpaidList.map(inv=>{
+            const t=invoiceTotals(inv); const rem=invRemain(inv); const isLate = inv.due && inv.due < TODAY;
+            return `<div style="display:flex;align-items:center;gap:8px;font-size:11.5px;background:#fffbeb;border:1px solid #fde68a;padding:9px 10px;border-radius:10px;cursor:pointer" data-detail="${inv.id}" title="Buka ${inv.id}">
+              <span style="font-weight:800;min-width:86px">${inv.id}</span><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${prettyDate(inv.date)} · JT ${inv.due?prettyDate(inv.due):"—"} ${isLate?'<span style="color:var(--danger);font-weight:800">· LEWAT TEMPO</span>':""} · ${inv.items.length} barang</span><span style="font-weight:800;white-space:nowrap">${fmt(t.total)}</span><span class="badge ${rem>0?"warn":"ok"}" style="font-size:10px">${rem>0?"Sisa "+compact(rem):"Lunas"}</span>
+            </div>`;
+          }).join("")}
+        </div>` : `<div style="background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;border-radius:10px;padding:10px 12px;font-size:12px;font-weight:600;margin-bottom:14px">✅ Tidak ada piutang — semua nota lunas.</div>`}
+        <div style="display:flex;align-items:center;justify-content:space-between;margin:6px 2px 6px"><div style="font-size:11px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;color:var(--muted)">Riwayat transaksi</div><span style="font-size:11px;color:var(--muted)">${all.length} nota</span></div>
+        ${all.length ? `<div style="display:flex;flex-direction:column;gap:6px;max-height:360px;overflow:auto;padding-right:2px">
+          ${all.map(inv=>{
+            const t=invoiceTotals(inv); const rem=invRemain(inv); const lunas=rem===0;
+            return `<div style="display:flex;align-items:center;gap:8px;font-size:11.5px;background:var(--surface2);border:1px solid var(--line2);padding:8px 10px;border-radius:10px;cursor:pointer" data-detail="${inv.id}">
+              <span style="font-weight:800;min-width:86px">${inv.id}</span><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${prettyDate(inv.date)} · ${inv.method||"Tunai"} · ${inv.items.length} brg</span><span style="font-weight:800">${fmt(t.total)}</span><span class="badge ${lunas?"ok":"warn"}" style="font-size:10px">${lunas?"Lunas":(inv.paid&&inv.paid.length?"Sisa "+compact(rem):"Belum")}</span>
+            </div>`;
+          }).join("")}
+        </div>` : `<div class="empty" style="margin:8px 0"><b>Belum ada transaksi</b>Pelanggan ini belum memiliki nota.</div>`}
+        <div style="font-size:10px;color:var(--muted);margin-top:8px">Tip: klik baris nota untuk lihat rincian, bayar, atau cetak. Data dihitung dari ${all.length} nota terkait ${c.name}.</div>
+      </div>
+      <div class="sheet-foot">
+        <button class="btn" data-close-modal>Tutup</button>
+        ${waPhone && unpaid? `<a class="btn btn-soft" href="https://wa.me/${waPhone.startsWith("0")?"62"+waPhone.slice(1):waPhone}?text=${encodeURIComponent(waMsg)}" target="_blank" rel="noopener">WA Tagih ${compact(unpaid)}</a>` : ""}
+        <button class="btn btn-primary" id="custDetailNotaBtn">Buat nota untuk ${c.name.split(" ")[0]}</button>
+      </div>
+    </div>
+  </div>`;
+  // hook buat nota button
+  const b = $("#custDetailNotaBtn");
+  if(b) b.addEventListener("click", ()=>{
+    try{
+      // set pelanggan di Buat Nota & Kasir lalu pindah view
+      const sel = $("#custSelect"); if(sel){ sel.value=c.id; sel.dispatchEvent(new Event("change")); }
+      try{ localStorage.setItem("wbj-kasir-last-cust", c.id); }catch(_){}
+      const ks = $("#kasirCustomer"); if(ks) ks.value=c.id;
+      closeModal();
+      // pindah ke Buat Nota
+      const nav = document.querySelector("[data-nav='new']") || document.querySelector("[data-nav='invoices']");
+      if(nav) nav.click();
+      toast("Pelanggan dipilih: "+c.name);
+    }catch(_){ closeModal(); }
+  });
+}
+window.openCustomerDetail = openCustomerDetail;
+
 
 /* ---------------- reports ---------------- */
 let reportRange = 7;       /* mode chip: hari terakhir */
@@ -4514,6 +4588,8 @@ document.addEventListener("click", e => {
   if(payOpen){ e.stopPropagation(); openReceipt(payOpen.dataset.payOpen); return; }
   const prt = e.target.closest("[data-print]");
   if(prt){ e.stopPropagation(); openReceipt(prt.dataset.print); return; }
+  const custDet = e.target.closest("[data-cust-detail]");
+  if(custDet){ e.stopPropagation(); openCustomerDetail(custDet.dataset.custDetail); return; }
   const det = e.target.closest("[data-detail]");
   if(det){ e.stopPropagation(); openDetail(det.dataset.detail); return; }
   if(e.target.closest("[data-close-modal]")) closeModal();
