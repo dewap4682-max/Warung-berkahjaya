@@ -2296,6 +2296,7 @@ img[hidden]{display:none!important}
                 <div style="display:flex;gap:7px;align-items:center">
                   <input class="input" id="setCatName" maxlength="24" placeholder="cth: Jajanan, Rokok, Galon" style="flex:1;min-width:0">
                   <button class="btn btn-primary btn-sm" id="setCatAdd" type="button">Tambah</button>
+                  <button class="btn btn-soft btn-sm" id="setCatTidy" type="button" title="Rapikan: Title Case, hapus duplikat, urut A-Z sesuai nama benar">Rapikan Kategori</button>
                 </div>
                 <div class="set-cat-list" id="setCatList" style="margin-top:8px"></div>
                 <div class="hint" style="margin-top:10px">Kategori yang masih dipakai barang <b>tidak bisa dihapus</b> — pindahkan barangnya dulu. Menghapus kategori hanya menghapus labelnya; barang tidak ikut terhapus. Perubahan tersimpan di browser ini.</div>
@@ -4263,10 +4264,21 @@ function renderReports(){
   $("#piutangList").innerHTML = piut.map(([cid,val]) => {
     const c = custSafe(cid);
     const daysLate = invoices.filter(i=>i.custId===cid && i.status==="belum").map(i=>i.due).filter(Boolean).sort()[0];
-    return `<div class="hbar">
-      <div class="hb-top"><b>${c.name}</b><em>${c.type}</em><span style="color:var(--danger)">${fmt(val)}</span></div>
-      <div class="hb-track"><i style="width:${Math.round(val/maxP*100)}%;background:linear-gradient(90deg,#f59e0b,#e11d48)"></i></div>
-      <div style="font-size:10px;color:var(--muted);margin-top:4px">Jatuh tempo terdekat ${daysLate?prettyDate(daysLate):"—"}</div>
+    const list = invoices.filter(i=>i.custId===cid && i.status==="belum").sort((a,b)=> String(b.date).localeCompare(String(a.date)) || String(b.id).localeCompare(String(a.id)) );
+    const count = list.length;
+    return `<div class="hutang-group" style="border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:var(--card);margin-bottom:10px">
+      <div class="hbar-top" style="display:flex;align-items:center;gap:8px;cursor:pointer" data-hutang-toggle="${cid}"><b>${c.name}</b><em>${c.type} · ${count} nota</em><span style="margin-left:auto;color:var(--danger);font-weight:800">${fmt(val)}</span><span style="font-size:11px;color:var(--muted)">▼</span></div>
+      <div class="hb-track" style="margin-top:6px"><i style="width:${Math.round(val/maxP*100)}%;background:linear-gradient(90deg,#f59e0b,#e11d48);height:6px;border-radius:999px;display:block"></i></div>
+      <div class="hutang-body" id="hutang-body-${cid}" style="margin-top:10px;display:flex;flex-direction:column;gap:6px">
+        ${list.map(inv=>{
+          const t=invoiceTotals(inv);
+          const remain=invRemain(inv);
+          return `<div style="display:flex;align-items:center;gap:8px;font-size:11px;background:var(--surface2);padding:8px 10px;border-radius:10px;border:1px solid var(--line2);cursor:pointer" data-detail="${inv.id}" title="Buka nota ${inv.id}">
+            <span style="font-weight:800;min-width:84px">${inv.id}</span><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${inv.date} · ${inv.items.length} barang · jatuh tempo ${inv.due?prettyDate(inv.due):"—"}</span><span style="font-weight:800;white-space:nowrap">${fmt(t.total)}</span><span class="badge ${remain>0?"warn":"ok"}" style="font-size:10px">${remain>0?"Sisa "+compact(remain):"Belum"}</span>
+          </div>`;
+        }).join("")}
+      </div>
+      <div style="font-size:10px;color:var(--muted);margin-top:6px">Jatuh tempo terdekat ${daysLate?prettyDate(daysLate):"—"} · tap nama untuk buka nota kelompok</div>
     </div>`;
   }).join("") || `<div class="empty"><b>Tidak ada piutang</b>Semua nota sudah lunas.</div>`;
 }
@@ -5755,6 +5767,44 @@ function kasirTotals(){
   const tax = taxOn ? (sub-disc)*taxRate/100 : 0;
   return { sub, disc, tax, total: sub-disc+tax, taxOn, taxRate };
 }
+function openKasirPricePopup(idx){
+  const r = kasirCart[idx];
+  if(!r) return;
+  const isHutang = kasirMethod === "Kredit";
+  $("#modalRoot").innerHTML = `<div class="overlay"><div class="sheet" style="max-width:380px">
+    <div class="sheet-head"><div><h3>${isHutang?"Harga Hutang":"Harga Satuan"}</h3><p>${r.name} · tap nominal untuk ${isHutang?"tambahan hutang":"ubah harga"} — bisa isi sendiri</p></div><button class="icon-btn" data-close-modal><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="sheet-body" style="padding:16px;display:flex;flex-direction:column;gap:12px">
+      <div style="font-size:11px;color:var(--muted)">Harga awal katalog <b>${fmt(r.price)}</b> / ${r.unit} ${isHutang?`· contoh hutang Rp 16.000 (nominal tambahan)` : ""}</div>
+      <label style="font-size:11px;font-weight:700;color:var(--muted)">Nominal Rupiah saja</label>
+      <div style="display:flex;align-items:center;gap:8px">
+        <span style="font-weight:800;font-size:16px">Rp</span>
+        <input class="input" id="kasirPricePopupInput" type="number" min="0" step="500" value="${r.price}" inputmode="numeric" style="flex:1;text-align:right;font-size:18px;font-weight:800;padding:10px 12px">
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
+        <button type="button" class="btn" data-price-add="1000">+1rb</button>
+        <button type="button" class="btn" data-price-add="2000">+2rb</button>
+        <button type="button" class="btn" data-price-preset="16000">16.000</button>
+        <button type="button" class="btn" data-price-preset="15000">15.000</button>
+        <button type="button" class="btn" data-price-preset="20000">20.000</button>
+        <button type="button" class="btn" data-price-reset>Reset</button>
+      </div>
+      <div style="font-size:11px;color:var(--muted);text-align:center">Hutang: nama <b>A</b> bisa beberapa nota — harga diisi nominal sendiri per barang</div>
+    </div>
+    <div class="sheet-foot" style="display:flex;gap:8px">
+      <button class="btn" data-close-modal>Batal</button>
+      <button class="btn btn-primary" id="kasirPricePopupOk" style="flex:1">Pakai Harga</button>
+    </div>
+  </div></div>`;
+  const inp = document.getElementById("kasirPricePopupInput");
+  setTimeout(()=>{ inp?.focus(); inp?.select(); },60);
+  const apply = (v)=>{ const nv=Math.max(0, Number(v)||0); kasirCart[idx].price=nv; closeModal(); renderKasirCart(); toast(`${r.name} harga hutang Rp ${nv.toLocaleString('id-ID')}`); };
+  document.getElementById("kasirPricePopupOk")?.addEventListener("click", ()=> apply(inp.value));
+  inp?.addEventListener("keydown", e=>{ if(e.key==="Enter"){ e.preventDefault(); apply(inp.value);} });
+  document.querySelectorAll("[data-price-add]").forEach(b=> b.addEventListener("click", ()=>{ let cur=Number(inp.value)||0; inp.value=cur+Number(b.dataset.priceAdd); }));
+  document.querySelectorAll("[data-price-preset]").forEach(b=> b.addEventListener("click", ()=>{ inp.value=Number(b.dataset.pricePreset); }));
+  document.querySelector("[data-price-reset]")?.addEventListener("click", ()=>{ const prodPrice = (prod(r.pid)?.price ?? r.price); inp.value=prodPrice; });
+  try{ window.openKasirPricePopup=openKasirPricePopup; }catch(_){}
+}
 function openKasirDiscPopup(){
   const cur = Math.max(0, parseFloat(document.getElementById("kasirDisc")?.value)||0);
   $("#modalRoot").innerHTML = `<div class="overlay"><div class="sheet" style="max-width:380px">
@@ -5845,7 +5895,9 @@ function renderKasirCart(){
       <div class="kitem">
         <div class="kitem-main">
           <b>${r.name}</b>
-          <span>${fmt(r.price)} / ${r.unit}</span>
+          <button type="button" data-kprice="${i}" title="Tap untuk ubah harga hutang/nominal sendiri" style="display:inline-flex;align-items:center;gap:4px;border:none;background:var(--surface2);padding:2px 6px;border-radius:8px;font-size:10.5px;color:var(--muted);cursor:pointer;margin-top:2px">
+            <span>${fmt(r.price)} / ${r.unit}</span><span style="font-size:10px;color:var(--brand)">✏️ ${kasirMethod==="Kredit"?"Hutang":"ubah"}</span>
+          </button>
           ${(r.pid && r.qty > (r.stock||0)) ? `<span class="kitem-warn">Melebihi stok ${r.stock}</span>` : ""}
         </div>
         <div class="qty">
@@ -5981,6 +6033,8 @@ document.addEventListener("click", e => {
   }
   const del = e.target.closest("[data-kdel]");
   if(del){ kasirCart.splice(parseInt(del.dataset.kdel,10),1); renderKasirCart(); return; }
+  const prc = e.target.closest("[data-kprice]");
+  if(prc){ openKasirPricePopup(parseInt(prc.dataset.kprice,10)); return; }
 });
 $("#kasirSearch").addEventListener("input", e => { kasirQuery = (e.target.value||"").trim().toLowerCase(); renderKasirTiles(); });
 $("#kasirScanBtn").addEventListener("click", () => openScanModal({ target:"kasir" }));
@@ -6193,6 +6247,11 @@ function renderSetCatList(){
     const inp = $("#setCatName");
     if(addCategory(inp.value)){ inp.value = ""; renderSetCatList(); renderProducts(); toast("Kategori ditambahkan"); }
   };
+  const tidyBtn = $("#setCatTidy");
+  if(tidyBtn) tidyBtn.onclick = () => {
+    if(!confirm("Rapikan semua kategori sesuai nama benar & rapih? Duplikat akan digabung, ejaan jadi Title Case, urut A-Z.")) return;
+    rapikanKategori();
+  };
   const inp = $("#setCatName");
   if(inp && !inp.dataset.bound){
     inp.dataset.bound = "1";
@@ -6217,6 +6276,48 @@ function applyStoreIdentity(){
 function renderSettings(){
   try{ renderActivityLog(); }catch(_){}
   try{ renderSetCatList(); }catch(_){}
+
+/* ---------- RAPikan KATEGORI (baru: kelompok sesuai nama benar & rapih) ---------- */
+function rapikanKategori(){
+  const normKey = s => String(s||"").trim().toLowerCase().replace(/\s+/g," ");
+  const titleCase = s => String(s||"").trim().replace(/\s+/g," ").split(" ").map(w=> w.charAt(0).toUpperCase()+w.slice(1).toLowerCase()).join(" ");
+  const map = new Map(); // key -> canonical TitleCase
+  const allNames = [...categories, ...products.map(p=>p.cat)];
+  for(const c of allNames){
+    const k = normKey(c);
+    if(!k) continue;
+    if(!map.has(k)) map.set(k, titleCase(c));
+  }
+  const newCats = [...map.values()].sort((a,b)=> a.localeCompare(b,'id'));
+  let changed=0;
+  for(const prod of products){
+    const k = normKey(prod.cat);
+    const canon = map.get(k);
+    if(canon && prod.cat !== canon){ prod.cat = canon; changed++; }
+  }
+  // disabledCats: normalize keys too
+  try{
+    const newDis = [];
+    for(const d of disabledCats){
+      const k = normKey(d);
+      const canon = map.get(k);
+      if(canon) newDis.push(canon.toLowerCase());
+      else newDis.push(String(d).toLowerCase());
+    }
+    disabledCats.length=0;
+    [...new Set(newDis)].forEach(x=> disabledCats.push(x));
+    saveDisabledCats();
+  }catch(_){}
+  categories.length=0; newCats.forEach(c=> categories.push(c));
+  saveCats();
+  try{ nsSave(); }catch(_){}
+  try{ renderProducts(); }catch(_){}
+  try{ renderKasirTiles(); renderKasirCart(); }catch(_){}
+  try{ renderSetCatList(); }catch(_){}
+  toast(`Kategori dirapikan — ${newCats.length} kategori, ${changed} barang diperbarui`);
+}
+try{ window.rapikanKategori = rapikanKategori; }catch(_){}
+
   /* tabs */
   $$("#setTabs button").forEach(b => {
     b.onclick = () => {
