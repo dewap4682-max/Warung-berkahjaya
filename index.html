@@ -1521,8 +1521,9 @@ img[hidden]{display:none!important}
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M6 6l1.2 14a2 2 0 0 0 2 1.8h5.6a2 2 0 0 0 2-1.8L18 6"/></svg>
               </button>
             </div>
-            <div class="kasir-customer">
-              <select class="select" id="kasirCustomer"></select>
+            <div class="kasir-customer" style="display:flex;gap:8px;align-items:center">
+              <select class="select" id="kasirCustomer" style="flex:1"></select>
+              <button class="btn btn-soft btn-sm" id="kasirAddCustomerBtn" type="button" title="Tambah pelanggan baru — nama & jenis custom langsung hadir di Kasir">+ Pelanggan</button>
             </div>
             <div class="kasir-items" id="kasirItems"></div>
             <div class="kasir-foot">
@@ -3668,6 +3669,8 @@ $("#methodSeg") && $("#methodSeg").addEventListener("click", e => {
 $("#kcEdit") && $("#kcEdit").addEventListener("click", () => $("#custPhone").focus());
 $("#lineScanBtn") && $("#lineScanBtn").addEventListener("click", () => openScanModal({ target:"invoice" }));
 $("#custAddBtn") && $("#custAddBtn").addEventListener("click", openAddCustomer);
+$("#kasirAddCustomerBtn") && $("#kasirAddCustomerBtn").addEventListener("click", openAddCustomer);
+$("#kasirCustomer") && $("#kasirCustomer").addEventListener("change", ()=>{ try{ localStorage.setItem("wbj-kasir-last-cust", $("#kasirCustomer").value); }catch(_){} });
 /* saran cepat: barang yang paling sering dipakai */
 function renderQuickChips(){
   const wrap = $("#quickChips");
@@ -5095,16 +5098,26 @@ function openAddCustomer(){
       address:$("#ncAddr").value.trim()
     };
     customers.push(newC);
-    const sel = $("#custSelect");
-    sel.innerHTML = customers.map(c=>`<option value="${c.id}">${c.name} — ${c.type}</option>`).join("");
-    sel.value = newC.id;
-    $("#custType").value = newC.type;
-    $("#custPhone").value = newC.phone === "—" ? "" : newC.phone;
-    $("#custAddr").value = newC.address || "";
-    syncKepada();
+    // update Buat Nota jika ada
+    try{
+      const sel = $("#custSelect");
+      if(sel){ sel.innerHTML = customers.map(c=>`<option value="${c.id}">${c.name} — ${c.type}</option>`).join(""); sel.value = newC.id; }
+    }catch(_){}
+    try{ $("#custType").value = newC.type; }catch(_){}
+    try{ $("#custPhone").value = newC.phone === "—" ? "" : newC.phone; }catch(_){}
+    try{ $("#custAddr").value = newC.address || ""; }catch(_){}
+    try{ syncKepada(); }catch(_){}
+    // update Kasir langsung hadir
+    try{
+      fillKasirCustomer();
+      // pilih yang baru di Kasir
+      const kSel=$("#kasirCustomer"); if(kSel) kSel.value=newC.id;
+      try{ localStorage.setItem("wbj-kasir-last-cust", newC.id); }catch(_){}
+    }catch(_){}
     closeModal();
     renderCustomers();
-    toast("Pelanggan “"+name+"” ditambahkan");
+    try{ renderKasir(); }catch(_){}
+    toast("Pelanggan “"+name+"” ("+newC.type+") ditambahkan — sudah hadir di Kasir");
   };
 }
 
@@ -5945,7 +5958,16 @@ function fillKasirCustomer(){
   const sel = $("#kasirCustomer");
   if(!sel) return;
   sel.innerHTML = customers.map(c => `<option value="${c.id}">${c.name}${c.type?" · "+c.type:""}</option>`).join("");
-  sel.value = customers.some(c => c.id === "c8") ? "c8" : (customers[0] && customers[0].id) || ""; /* Pelanggan Umum */
+  // prioritas: pelanggan terakhir dipilih > c8 > pertama
+  const last = localStorage.getItem("wbj-kasir-last-cust");
+  if(last && customers.some(c=>c.id===last)) sel.value = last;
+  else if(customers.some(c => c.id === "c8")) sel.value = "c8";
+  else sel.value = (customers[0] && customers[0].id) || "";
+  // tampilkan nama di badge kasir jika ada
+  try{ const c=cust(sel.value); const badge=document.getElementById("kasirCustName"); if(badge&&c) badge.textContent=c.name; }catch(_){}
+}
+function rememberCustTypeKasir(v){
+  try{ if(v) rememberCustType(v); }catch(_){}
 }
 function renderKasir(){
   renderKasirTiles();
